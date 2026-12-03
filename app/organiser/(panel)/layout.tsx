@@ -17,7 +17,7 @@ export default async function OrganiserLayout({ children }: { children: React.Re
 
   return (
     <div className="o-app">
-      <Sidebar events={events.map((e) => ({ id: e.id, name: e.name, published: e.published }))} logout={logout} />
+      <Sidebar events={events.map((e) => ({ id: e.id, name: e.name, kind: e.kind, series: e.series, edition: e.edition, published: e.published, startsOn: e.startsOn, due: Math.max(0, e.eligible - e.issued) }))} logout={logout} />
       <div className="o-content">
         <main className="o-main">{children}</main>
       </div>

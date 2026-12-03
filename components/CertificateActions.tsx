@@ -36,6 +36,17 @@ function prepareCopy() {
   return prepared;
 }
 
+// The A4 PDF, as a file: used for downloads and for attaching to shares.
+async function makePdf(name: string, id: string, url: string): Promise<Blob> {
+  const png = await capture(PRINT_WIDTH);
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  pdf.setProperties({ title: `Studio1 Certificate · ${name}`, subject: id, author: "Studio1", creator: "Studio1 Certification" });
+  pdf.addImage(png, "PNG", 0, 0, 297, 210, undefined, "FAST");
+  pdf.link(0, 0, 297, 210, { url });
+  return pdf.output("blob");
+}
+
 function save(href: string, filename: string) {
   const link = document.createElement("a");
   link.href = href;
@@ -76,13 +87,10 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
       if (format === "png") {
         save(await capture(PRINT_WIDTH), `${base}.png`);
       } else {
-        const png = await capture(PRINT_WIDTH);
-        const { jsPDF } = await import("jspdf");
-        const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
-        pdf.setProperties({ title: `Studio1 Certificate · ${name}`, subject: id, author: "Studio1", creator: "Studio1 Certification" });
-        pdf.addImage(png, "PNG", 0, 0, 297, 210, undefined, "FAST");
-        pdf.link(0, 0, 297, 210, { url });
-        pdf.save(`${base}.pdf`);
+        const blob = await makePdf(name, id, url);
+        const href = URL.createObjectURL(blob);
+        save(href, `${base}.pdf`);
+        setTimeout(() => URL.revokeObjectURL(href), 10_000);
       }
     } catch {
       setError("The download didn't work. Please try again.");
@@ -186,6 +194,8 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
         id={id}
         info={share}
         getImage={prepareCopy}
+        getPdf={() => makePdf(name, id, url)}
+        fileBase={base}
       />
 
       {error ? <p className="actions-error" role="alert">{error}</p> : null}

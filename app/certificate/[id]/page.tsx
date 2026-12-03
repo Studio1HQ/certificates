@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { Brand } from "@/components/Brand";
 import { SecretLogo } from "@/components/SecretLogo";
+import { ThemeToggle } from "@/components/organiser/ThemeToggle";
 import { Certificate, CertifiedTab, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
 import { TrackView } from "@/components/TrackView";
+import { VerifyGlow } from "@/components/VerifyGlow";
 import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
 import { credentialName, formatDate, formatIssued, ROLE_LABELS, shortHash } from "@/lib/types";
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: { canonical: `/certificate/${cert.id}` },
     openGraph: { title, description, url: `/certificate/${cert.id}` },
-    twitter: { title, description },
+    twitter: { card: "summary_large_image", title, description },
     robots: { index: false, follow: false },
   };
 }
@@ -57,20 +59,24 @@ export default async function CertificatePage({ params }: Props) {
     ["Issued by", "Studio1"],
     ...(cert.verificationHash ? ([["Verification hash", shortHash(cert.verificationHash)]] as [string, string][]) : []),
     ...(event.hosts.length ? ([["Hosted by", event.hosts.map((h) => h.name).join(" & ")]] as [string, string][]) : []),
-    ...(event.partner ? ([["In partnership with", event.partner]] as [string, string][]) : []),
+    ...(event.partner ? ([["In collaboration with", event.partner]] as [string, string][]) : []),
   ];
 
   const hasAbout = event.tagline || event.summary || event.sessions.length || event.hosts.length || event.partners.length;
 
   return (
     <main className="verify">
+      {!revoked ? <VerifyGlow /> : null}
       <nav className="verify-nav">
         <SecretLogo href="/" className="verify-brand">
           <Brand label="Studio1 Certification" />
         </SecretLogo>
-        <Link href="/" className="verify-nav-link">
-          Find another certificate
-        </Link>
+        <div className="verify-nav-actions">
+          <Link href="/" className="verify-nav-link">
+            Find another certificate
+          </Link>
+          <ThemeToggle />
+        </div>
       </nav>
 
       <section className="verify-hero">
@@ -115,6 +121,7 @@ export default async function CertificatePage({ params }: Props) {
               role: cert.role,
               roleLabel: ROLE_LABELS[cert.role],
               award: cert.award,
+              sessions: event.sessions,
             }}
           />
         </>
@@ -153,11 +160,18 @@ export default async function CertificatePage({ params }: Props) {
               </>
             ) : null}
             {event.partners.length ? (
-              <div className="panel-partners">
-                <span>In partnership with</span>
-                {event.partners.map((p) => (
-                  <img key={p.name} src={p.logo} alt={p.name} className="pp-logo" />
-                ))}
+              <div className="collab">
+                <h3>In collaboration with</h3>
+                <ul className="collab-list">
+                  {event.partners.map((p) => (
+                    <li key={p.name}>
+                      <span className="collab-logo">
+                        <img src={p.logo} alt="" />
+                      </span>
+                      <span className="collab-name">{p.name}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </article>

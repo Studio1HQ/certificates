@@ -4,8 +4,7 @@ import { useActionState, useState } from "react";
 import { saveEvent } from "@/app/organiser/actions";
 import { CertificatePreview, type PreviewPerson } from "@/components/organiser/CertificatePreview";
 import { Message, Submit } from "@/components/organiser/forms";
-import Link from "next/link";
-import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord, type TemplateDesign } from "@/lib/types";
+import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
 
 const BLANK: EventRecord = {
   id: 0,
@@ -28,6 +27,9 @@ const BLANK: EventRecord = {
   emailMessage: "",
   templateId: null,
   showPartnerLogos: false,
+  series: "",
+  edition: "",
+  designKey: "classic",
 };
 
 const lines = (v: FormDataEntryValue | null) =>
@@ -50,7 +52,9 @@ function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
     tagline: str("tagline"),
     summary: str("summary"),
     description: str("description"),
-    templateId: Number(str("template_id")) || null,
+    designKey: str("design_key") || base.designKey,
+    series: str("series"),
+    edition: str("edition"),
     showPartnerLogos: d.get("show_partner_logos") === "on",
     partners: lines(d.get("partners"))
       .map((l) => {
@@ -64,11 +68,9 @@ function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
 export function EventForm({
   event,
   people = [],
-  templates = [],
 }: {
   event?: EventRecord;
   people?: PreviewPerson[];
-  templates?: TemplateDesign[];
 }) {
   const [state, action] = useActionState(saveEvent, null);
   const e = event;
@@ -94,6 +96,14 @@ export function EventForm({
             <input className="o-input" name="name" defaultValue={e?.name} placeholder="Studio1 Hackathon" required />
           </label>
           <label className="o-field">
+            <span>Series (optional)</span>
+            <input className="o-input" name="series" defaultValue={e?.series} placeholder="Studio1 Across the Campus" list="o-series-list" />
+          </label>
+          <label className="o-field">
+            <span>Edition / campus (optional)</span>
+            <input className="o-input" name="edition" defaultValue={e?.edition} placeholder="TMSL" />
+          </label>
+          <label className="o-field">
             <span>Type</span>
             <select className="o-select" name="kind" defaultValue={e?.kind ?? "session"}>
               {EVENT_KINDS.map((k) => (
@@ -112,7 +122,7 @@ export function EventForm({
             <input className="o-input" name="venue" defaultValue={e?.venue} placeholder="RCCIIT, Kolkata" />
           </label>
           <label className="o-field">
-            <span>In partnership with</span>
+            <span>In collaboration with</span>
             <input className="o-input" name="partner" defaultValue={e?.partner} placeholder="RCCIIT ACM Student Chapter" />
           </label>
           <label className="o-field o-span-2">
@@ -169,19 +179,6 @@ export function EventForm({
           <p>Who gets one, and when people can find theirs.</p>
         </header>
         <div className="o-grid">
-          <label className="o-field o-span-2">
-            <span>
-              Certificate design · <Link href="/organiser/templates">Manage templates</Link>
-            </span>
-            <select className="o-select" name="template_id" defaultValue={e?.templateId ?? ""}>
-              <option value="">Studio1 design</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="o-check o-span-2">
             <input type="checkbox" name="show_partner_logos" defaultChecked={e?.showPartnerLogos ?? false} />
             <span>
@@ -251,7 +248,7 @@ export function EventForm({
       </div>
     </form>
     <aside className="o-editor-side">
-      <CertificatePreview event={draft} people={people} template={templates.find((t) => t.id === draft.templateId) ?? null} />
+      <CertificatePreview event={draft} people={people} />
     </aside>
     </div>
   );

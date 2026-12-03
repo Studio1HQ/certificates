@@ -1,6 +1,7 @@
 import { Brand } from "@/components/Brand";
 import { Issuer } from "@/components/Issuer";
 import { SecretLogo } from "@/components/SecretLogo";
+import { ThemeToggle } from "@/components/organiser/ThemeToggle";
 
 const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
@@ -24,6 +25,7 @@ const jsonLd = {
 export default function Page() {
   return (
     <main className="page">
+      <ThemeToggle className="o-theme-corner o-theme-public" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <h1 className="title-lockup">
         <SecretLogo>

@@ -6,11 +6,11 @@ import { redirect } from "next/navigation";
 import { ADMIN_COOKIE, ADMIN_MAX_AGE, adminToken, safeEqual } from "@/lib/admin-auth";
 import { requireAdmin } from "@/lib/admin-session";
 import { db } from "@/lib/db";
-import { getEvent, issueCertificates } from "@/lib/data";
+import { ELIGIBLE, getEvent, issueCertificates } from "@/lib/data";
 import { emailConfigured, sendCertificateEmails, type Recipient } from "@/lib/email";
 import { readUpload, tidyName } from "@/lib/import";
 import { getOrigin } from "@/lib/site";
-import { EVENT_KINDS, FIELD_FONTS, ROLES, type Role, type TemplateField } from "@/lib/types";
+import { EVENT_KINDS, ROLES, type Role } from "@/lib/types";
 
 export type FormState = { ok?: string; error?: string } | null;
 
@@ -31,7 +31,9 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     path: "/",
     maxAge: ADMIN_MAX_AGE,
   });
-  redirect("/organiser");
+  // Back to the page they were on before signing in, if it's inside the organiser area.
+  const next = str(form, "next");
+  redirect(next.startsWith("/organiser") && !next.startsWith("//") && !next.startsWith("/organiser/login") ? next : "/organiser");
 }
 
 export async function logout() {
@@ -68,8 +70,9 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   if (startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return { error: "Enter a valid date, or leave it blank until it's confirmed." };
   if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { error: "Pick an event type." };
 
-  const slug = slugify(str(form, "slug") || (startsOn ? `${name} ${startsOn.slice(0, 4)}` : name));
-  const templateId = Number(str(form, "template_id")) || null;
+  const edition = str(form, "edition");
+  const slug = slugify(str(form, "slug") || [name, edition, startsOn.slice(0, 4)].filter(Boolean).join(" "));
+  const designKey = str(form, "design_key") || "classic";
   const hosts = lines(str(form, "hosts")).map((l) => {
     const [n = "", role = "", photo = ""] = l.split("|").map((x) => x.trim());
     return { name: n, role, photo };
@@ -96,8 +99,11 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     form.get("published") === "on",
     str(form, "email_subject"),
     str(form, "email_message"),
-    templateId,
+    null,
     form.get("show_partner_logos") === "on",
+    str(form, "series").slice(0, 80),
+    str(form, "edition").slice(0, 60),
+    designKey,
   ];
 
   let savedId = id;
@@ -107,21 +113,22 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
         `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
            description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
            eligibility=$14, published=$15, email_subject=$16, email_message=$17, template_id=$18, show_partner_logos=$19,
-           updated_at=now()
-         where id=$20`,
+           series=$20, edition=$21, design_key=$22, updated_at=now()
+         where id=$23`,
         [...values, id],
       );
     } else {
       const rows = await db().query(
         `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
-           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19) returning id`,
+           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
         values,
       );
       savedId = rows[0].id;
     }
   } catch (err) {
     if (String(err).includes("events_slug_key")) return { error: "Another event already uses that URL name. Change the slug." };
+    if (String(err).includes("design_key")) return { error: "Pick a certificate design." };
     throw err;
   }
   revalidatePath("/organiser", "layout");
@@ -351,98 +358,30 @@ export async function emailTest(eventId: number, _: FormState, form: FormData): 
   return res.ok ? { ok: `Test sent to ${to}.` } : { error: res.error ?? "The test didn't send." };
 }
 
-/* ---------- Certificate templates ---------- */
 
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
-const MAX_IMAGE = 8 * 1024 * 1024;
+/* ---------- Removing attendees ---------- */
 
-// A starting layout for a new template: every placeholder, ready to drag into place.
-function starterFields(): TemplateField[] {
-  const base = { w: 80, font: "sans" as const, weight: 500 as const, color: "#141414", align: "center" as const, upper: false, spacing: 0 };
-  return [
-    { ...base, id: "name", kind: "text", label: "Participant name", text: "{name}", x: 50, y: 44, size: 5, font: "serif" },
-    { ...base, id: "event", kind: "text", label: "Event name", text: "{event}", x: 50, y: 56, size: 2.2, upper: true, spacing: 0.04 },
-    { ...base, id: "issue", kind: "text", label: "Issue date", text: "Date of issue: {issue_date}", x: 50, y: 64, size: 1.4, weight: 400 },
-    { ...base, id: "cid", kind: "text", label: "Certificate ID", text: "Certificate ID: {id}", x: 6, y: 90, w: 50, size: 1.1, font: "mono", weight: 400, align: "left" },
-    { ...base, id: "hash", kind: "text", label: "Verification hash", text: "Verification: {hash}", x: 6, y: 94, w: 50, size: 1, font: "mono", weight: 400, align: "left", color: "#52525b" },
-    { ...base, id: "qr", kind: "qr", label: "QR code", text: "", x: 90, y: 84, w: 10, size: 1 },
-  ];
-}
-
-function cleanFields(raw: unknown): TemplateField[] | null {
-  if (!Array.isArray(raw) || raw.length > 40) return null;
-  const num = (v: unknown, min: number, max: number) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n * 100) / 100)) : null;
-  };
-  const out: TemplateField[] = [];
-  for (const r of raw as Record<string, unknown>[]) {
-    const x = num(r.x, 0, 100), y = num(r.y, 0, 100), w = num(r.w, 1, 100), size = num(r.size, 0.3, 20), spacing = num(r.spacing, -0.2, 1);
-    if (x === null || y === null || w === null || size === null || spacing === null) return null;
-    const kind = r.kind === "qr" ? "qr" : "text";
-    out.push({
-      id: String(r.id ?? "").replace(/[^\w-]/g, "").slice(0, 40) || Math.random().toString(36).slice(2, 10),
-      kind,
-      label: String(r.label ?? "Field").slice(0, 60),
-      text: kind === "qr" ? "" : String(r.text ?? "").slice(0, 400),
-      x, y, w, size, spacing,
-      font: (FIELD_FONTS as readonly string[]).includes(String(r.font)) ? (r.font as TemplateField["font"]) : "sans",
-      weight: r.weight === 700 ? 700 : r.weight === 500 ? 500 : 400,
-      color: /^#[0-9a-f]{6}$/i.test(String(r.color)) ? String(r.color) : "#141414",
-      align: r.align === "left" || r.align === "right" ? r.align : "center",
-      upper: Boolean(r.upper),
-    });
-  }
-  return out;
-}
-
-export async function uploadTemplate(_: FormState, form: FormData): Promise<FormState> {
+// Deletes one attendee (and their certificate, if any) without leaving the page.
+export async function removeParticipant(id: number): Promise<FormState> {
   await requireAdmin();
-  const name = str(form, "name");
-  const file = form.get("file");
-  const width = Math.round(Number(form.get("width")));
-  const height = Math.round(Number(form.get("height")));
-  if (!name) return { error: "Give the template a name." };
-  if (!(file instanceof File) || file.size === 0) return { error: "Choose your certificate design (PNG, JPG or WebP)." };
-  if (!IMAGE_TYPES.includes(file.type)) return { error: "Upload a PNG, JPG or WebP image. Export PDFs as PNG first." };
-  if (file.size > MAX_IMAGE) return { error: "That image is over 8 MB. Export it a little smaller." };
-  if (!(width >= 300 && height >= 200 && width <= 12000 && height <= 12000)) return { error: "That image is too small. Use at least 1600 px wide for sharp prints." };
+  const rows = await db().query(`delete from participants where id = $1 returning event_id`, [id]);
+  if (rows[0]) revalidatePath(`/organiser/events/${rows[0].event_id}`);
+  revalidatePath("/organiser", "layout");
+  return rows[0] ? { ok: "Removed." } : { error: "That person was already removed." };
+}
 
-  const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+// Deletes everyone on an event who doesn't qualify for a certificate and doesn't have one.
+export async function removeNotEligible(eventId: number): Promise<FormState> {
+  await requireAdmin();
   const rows = await db().query(
-    `insert into certificate_templates (name, image_data, image_type, width, height, fields)
-     values ($1, $2, $3, $4, $5, $6::jsonb) returning id`,
-    [name.slice(0, 80), data, file.type, width, height, JSON.stringify(starterFields())],
+    `delete from participants p using events e
+      where e.id = p.event_id and p.event_id = $1
+        and not ${ELIGIBLE}
+        and not exists (select 1 from certificates c where c.participant_id = p.id)
+      returning p.id`,
+    [eventId],
   );
+  revalidatePath(`/organiser/events/${eventId}`);
   revalidatePath("/organiser", "layout");
-  redirect(`/organiser/templates/${rows[0].id}`);
-}
-
-export async function saveTemplate(id: number, name: string, fieldsJson: string): Promise<FormState> {
-  await requireAdmin();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fieldsJson);
-  } catch {
-    return { error: "The layout couldn't be read. Reload and try again." };
-  }
-  const fields = cleanFields(parsed);
-  if (!fields) return { error: "Some placeholder settings are invalid." };
-  if (!name.trim()) return { error: "Give the template a name." };
-  await db().query(`update certificate_templates set name = $2, fields = $3::jsonb, updated_at = now() where id = $1`, [
-    id,
-    name.trim().slice(0, 80),
-    JSON.stringify(fields),
-  ]);
-  revalidatePath("/organiser", "layout");
-  revalidatePath("/certificate", "layout");
-  return { ok: "Template saved. Every certificate using it now shows this layout." };
-}
-
-export async function deleteTemplate(id: number) {
-  await requireAdmin();
-  // Events using it fall back to the Studio1 design.
-  await db().query(`delete from certificate_templates where id = $1`, [id]);
-  revalidatePath("/organiser", "layout");
-  redirect("/organiser/templates");
+  return { ok: rows.length ? `Removed ${rows.length} ${rows.length === 1 ? "person" : "people"}.` : "No one to remove." };
 }
