@@ -32,7 +32,10 @@ export default async function OrganiserHome() {
           <h1>Events</h1>
           <p>Every Studio1 event and its certificates, in one place.</p>
         </div>
-        <Link href="/organiser/events/new" className="o-btn o-btn-primary">
+        <Link href="/organiser/events/new" className="o-btn o-btn-primary o-btn-icon">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 4.5v11M4.5 10h11" />
+          </svg>
           New event
         </Link>
       </div>
@@ -57,42 +60,39 @@ export default async function OrganiserHome() {
           ))}
         </section>
       ) : (
-        <section className="o-card o-card-flush">
-          <table className="o-table">
-            <thead>
-              <tr>
-                <th>Event</th>
-                <th className="num">Attendees</th>
-                <th className="num">Eligible</th>
-                <th className="num">Certificates</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    <Link href={`/organiser/events/${e.id}`} className="o-row-link">
-                      <strong>{e.name}</strong>
-                      <small>
-                        {KIND_LABELS[e.kind]} · {formatDate(e.startsOn)}
-                        {e.venue ? ` · ${e.venue}` : ""}
-                      </small>
-                    </Link>
-                  </td>
-                  <td className="num">{e.participants}</td>
-                  <td className="num">{e.eligible}</td>
-                  <td className="num">
-                    {e.issued}
-                    {e.eligible > e.issued ? <span className="o-pending"> +{e.eligible - e.issued} due</span> : null}
-                  </td>
-                  <td>
-                    <span className={`o-pill ${e.published ? "o-pill-green" : "o-pill-grey"}`}>{e.published ? "Live" : "Draft"}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <section className="o-folders" aria-label="Events">
+          {events.map((e) => (
+            <Link key={e.id} href={`/organiser/events/${e.id}`} className="o-folder-card">
+              <div className="o-folder-card-top">
+                <svg className="o-folder-art" viewBox="0 0 48 40" aria-hidden="true">
+                  <path d="M2 6a4 4 0 0 1 4-4h11.2a4 4 0 0 1 2.9 1.2L23 6h19a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" className="o-folder-back" />
+                  <path d="M2 13a3 3 0 0 1 3-3h38a3 3 0 0 1 3 3v21a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" className="o-folder-front" />
+                </svg>
+                <span className={`o-pill ${e.published ? "o-pill-green" : "o-pill-grey"}`}>{e.published ? "Live" : "Draft"}</span>
+              </div>
+              <strong>{e.name}</strong>
+              <small>
+                {KIND_LABELS[e.kind]} · {formatDate(e.startsOn)}
+                {e.venue ? ` · ${e.venue}` : ""}
+              </small>
+              <div className="o-folder-meta">
+                <span>
+                  <b>{e.participants.toLocaleString("en-IN")}</b> attendees
+                </span>
+                <span>
+                  <b>{e.issued.toLocaleString("en-IN")}</b> certificates
+                </span>
+                {e.eligible > e.issued ? <span className="o-pending">{e.eligible - e.issued} due</span> : null}
+              </div>
+            </Link>
+          ))}
+          <Link href="/organiser/events/new" className="o-folder-card o-folder-new">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <strong>New event</strong>
+            <small>Create a folder for your next event</small>
+          </Link>
         </section>
       )}
     </>

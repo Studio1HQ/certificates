@@ -6,13 +6,28 @@ export const metadata: Metadata = { title: "Organiser sign in", robots: { index:
 
 export default function LoginPage() {
   return (
-    <main className="o-login">
-      <div className="o-login-card">
-        <Brand label="Studio1 Certification" />
-        <h1>Organiser sign in</h1>
-        <p>Manage events, attendees and certificates.</p>
-        <LoginForm />
+    <main className="lg">
+      <div className="lg-frame">
+        <span className="lg-handle lg-tl" aria-hidden="true" />
+        <span className="lg-handle lg-tr" aria-hidden="true" />
+        <span className="lg-handle lg-bl" aria-hidden="true" />
+        <span className="lg-handle lg-br" aria-hidden="true" />
+        <span className="lg-label" aria-hidden="true">
+          organiser-sign-in
+        </span>
+
+        <div className="lg-card">
+          <Brand label="Studio1 Certification" />
+          <p className="lg-eyebrow">Organiser</p>
+          <h1>Sign In</h1>
+          <p className="lg-lede">Manage events, attendees and certificates.</p>
+          <LoginForm />
+        </div>
       </div>
+
+      <a className="lg-foot" href="https://www.studio1hq.com" target="_blank" rel="noreferrer">
+        studio1hq.com ↗
+      </a>
     </main>
   );
 }

@@ -74,7 +74,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         </div>
         <div className="o-head-actions">
           <Link href={`/organiser/events/${event.id}/edit`} className="o-btn">
-            Edit event
+            Edit &amp; preview
           </Link>
           <ActionButton
             action={setPublished.bind(null, event.id, !event.published)}

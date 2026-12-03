@@ -3,13 +3,16 @@ import { notFound } from "next/navigation";
 import { deleteEvent } from "@/app/organiser/actions";
 import { EventForm } from "@/components/organiser/EventForm";
 import { ActionButton } from "@/components/organiser/forms";
-import { getEventSummary } from "@/lib/data";
+import { getEventSummary, listParticipants } from "@/lib/data";
 
 export const metadata = { title: "Edit event" };
 
 export default async function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const event = await getEventSummary(Number((await params).id));
   if (!event) notFound();
+  // Real attendees from the database, for previewing their certificates.
+  const { rows } = await listParticipants(event.id, "", 300);
+  const people = rows.map((p) => ({ id: p.id, name: p.name, email: p.email, role: p.role, award: p.award, certificateId: p.certificateId }));
 
   return (
     <>
@@ -22,7 +25,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
           <p>Changes show on every certificate for this event straight away.</p>
         </div>
       </div>
-      <EventForm event={event} />
+      <EventForm event={event} people={people} />
 
       <section className="o-card o-danger">
         <header className="o-card-head">

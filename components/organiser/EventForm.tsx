@@ -1,16 +1,70 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveEvent } from "@/app/organiser/actions";
+import { CertificatePreview, type PreviewPerson } from "@/components/organiser/CertificatePreview";
 import { Message, Submit } from "@/components/organiser/forms";
-import { EVENT_KINDS, KIND_LABELS, type EventRecord } from "@/lib/types";
+import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
 
-export function EventForm({ event }: { event?: EventRecord }) {
+const BLANK: EventRecord = {
+  id: 0,
+  slug: "",
+  name: "",
+  kind: "session",
+  startsOn: "",
+  venue: "",
+  partner: "",
+  tagline: "",
+  summary: "",
+  description: "",
+  hosts: [],
+  sessions: [],
+  partners: [],
+  lumaEventId: null,
+  eligibility: "checked_in",
+  published: false,
+  emailSubject: "",
+  emailMessage: "",
+};
+
+const lines = (v: FormDataEntryValue | null) =>
+  String(v ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+// Reads the form as it is now, for the live preview.
+function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
+  const d = new FormData(form);
+  const str = (k: string) => String(d.get(k) ?? "").trim();
+  return {
+    ...base,
+    name: str("name"),
+    kind: (str("kind") || "session") as EventKind,
+    startsOn: str("starts_on"),
+    venue: str("venue"),
+    partner: str("partner"),
+    tagline: str("tagline"),
+    summary: str("summary"),
+    description: str("description"),
+    partners: lines(d.get("partners"))
+      .map((l) => {
+        const [name = "", logo = ""] = l.split("|").map((x) => x.trim());
+        return { name, logo };
+      })
+      .filter((p) => p.name && p.logo),
+  };
+}
+
+export function EventForm({ event, people = [] }: { event?: EventRecord; people?: PreviewPerson[] }) {
   const [state, action] = useActionState(saveEvent, null);
   const e = event;
+  const [draft, setDraft] = useState<EventRecord>(event ?? BLANK);
+  const sync = (ev: React.FormEvent<HTMLFormElement>) => setDraft(readDraft(ev.currentTarget, event ?? BLANK));
 
   return (
-    <form action={action} className="o-form">
+    <div className="o-editor">
+    <form action={action} className="o-form" onInput={sync} onChange={sync}>
       {e ? <input type="hidden" name="id" value={e.id} /> : null}
 
       <section className="o-card">
@@ -160,5 +214,9 @@ export function EventForm({ event }: { event?: EventRecord }) {
         <Submit pending="Saving…">{e ? "Save changes" : "Create event"}</Submit>
       </div>
     </form>
+    <aside className="o-editor-side">
+      <CertificatePreview event={draft} people={people} />
+    </aside>
+    </div>
   );
 }

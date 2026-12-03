@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Brand } from "@/components/Brand";
 import { logout } from "@/app/organiser/actions";
+import { Sidebar } from "@/components/organiser/Sidebar";
 import { requireAdmin } from "@/lib/admin-session";
+import { listEvents } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: { default: "Organiser", template: "%s · Organiser" },
@@ -12,26 +12,15 @@ export const dynamic = "force-dynamic";
 
 export default async function OrganiserLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
+  // The sidebar still renders if the database is slow; the page shows its own error.
+  const events = await listEvents().catch(() => []);
+
   return (
-    <div className="o-shell">
-      <header className="o-top">
-        <div className="o-top-inner">
-          <Link href="/organiser" className="o-top-brand">
-            <Brand label="Studio1 Certification" />
-            <span className="o-badge">Organiser</span>
-          </Link>
-          <nav className="o-top-nav">
-            <Link href="/organiser">Events</Link>
-            <Link href="/" target="_blank" className="o-nav-site">
-              View site
-            </Link>
-            <form action={logout}>
-              <button type="submit">Sign out</button>
-            </form>
-          </nav>
-        </div>
-      </header>
-      <main className="o-main">{children}</main>
+    <div className="o-app">
+      <Sidebar events={events.map((e) => ({ id: e.id, name: e.name, published: e.published }))} logout={logout} />
+      <div className="o-content">
+        <main className="o-main">{children}</main>
+      </div>
     </div>
   );
 }
