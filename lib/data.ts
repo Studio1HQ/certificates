@@ -1,6 +1,7 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "@/lib/db";
-import type { CertificateRecord, EventRecord, Role, TemplateDesign, TemplateField } from "@/lib/types";
+import type { CertificateRecord, DesignInfo, EventRecord, Role } from "@/lib/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -9,7 +10,7 @@ type Row = Record<string, any>;
 const EVENT_COLUMNS = `
   e.id, e.slug, e.name, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.partner,
   e.tagline, e.summary, e.description, e.hosts, e.sessions, e.partners, e.luma_event_id,
-  e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos`;
+  e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos, e.series, e.edition, e.design_key`;
 
 // Whether participant "p" of event "e" qualifies for a certificate.
 export const ELIGIBLE = `(p.role <> 'participant' or p.checked_in
@@ -37,34 +38,20 @@ export function toEvent(r: Row): EventRecord {
     emailMessage: r.email_message ?? "",
     templateId: r.template_id ?? null,
     showPartnerLogos: Boolean(r.show_partner_logos),
+    series: r.series ?? "",
+    edition: r.edition ?? "",
+    designKey: r.design_key ?? "classic",
   };
 }
 
-export function templateImageUrl(id: number, updatedAt: string | Date) {
-  return `/template-image/${id}?v=${new Date(updatedAt).getTime()}`;
-}
-
-function toTemplate(r: Row): TemplateDesign {
-  return {
-    id: r.id,
-    name: r.name,
-    width: r.width,
-    height: r.height,
-    fields: (r.fields ?? []) as TemplateField[],
-    imageUrl: templateImageUrl(r.id, r.updated_at),
-  };
-}
-
-export async function getCertificate(id: string): Promise<CertificateRecord | null> {
+export const getCertificate = cache(async function getCertificate(id: string): Promise<CertificateRecord | null> {
   const key = decodeURIComponent(id).trim().toUpperCase();
   if (!/^S1-\d{4}-\d{1,6}$/.test(key)) return null;
   const rows = await db().query(
-    `select c.id as cert_id, c.name as cert_name, c.issued_at, c.revoked_at, c.verification_hash, p.role, p.award, ${EVENT_COLUMNS},
-            t.id as t_id, t.name as t_name, t.width as t_width, t.height as t_height, t.fields as t_fields, t.updated_at as t_updated_at
+    `select c.id as cert_id, c.name as cert_name, c.issued_at, c.revoked_at, c.verification_hash, p.role, p.award, ${EVENT_COLUMNS}
        from certificates c
        join participants p on p.id = c.participant_id
        join events e on e.id = p.event_id
-       left join certificate_templates t on t.id = e.template_id
       where c.id = $1`,
     [key],
   );
@@ -79,11 +66,8 @@ export async function getCertificate(id: string): Promise<CertificateRecord | nu
     revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
     verificationHash: r.verification_hash ?? "",
     event: toEvent(r),
-    template: r.t_id
-      ? toTemplate({ id: r.t_id, name: r.t_name, width: r.t_width, height: r.t_height, fields: r.t_fields, updated_at: r.t_updated_at })
-      : null,
   };
-}
+});
 
 // Issues certificates, in one statement, to eligible participants of an event who don't have one.
 // Pass participantId to issue to one person only. IDs run per year: S1-2026-0001, S1-2026-0002…
@@ -124,24 +108,27 @@ export type FoundCertificate = { id: string; event: string; date: string; role: 
 export async function findCertificatesByEmail(email: string): Promise<FoundCertificate[]> {
   const key = email.trim().toLowerCase();
   if (!key) return [];
-  const due = await db().query(
-    `select p.id, p.event_id from participants p join events e on e.id = p.event_id
-      where p.email = $1 and e.published and ${ELIGIBLE}
-        and not exists (select 1 from certificates c where c.participant_id = p.id)`,
-    [key],
-  );
-  for (const d of due) await issueCertificates(d.event_id, d.id);
-
-  const rows = await db().query(
-    `select c.id, e.name as event, to_char(e.starts_on, 'YYYY-MM-DD') as date, p.role
-       from certificates c
-       join participants p on p.id = c.participant_id
-       join events e on e.id = p.event_id
-      where p.email = $1 and e.published and c.revoked_at is null
-      order by e.starts_on desc nulls first`,
-    [key],
-  );
-  return rows.map((r) => ({ id: r.id, event: r.event, date: r.date, role: r.role }));
+  // One round trip in the usual case: the person's certificates, plus anything still due.
+  const read = () =>
+    db().query(
+      `select c.id, c.revoked_at, p.id as participant_id, p.event_id, p.role, e.name as event,
+              to_char(e.starts_on, 'YYYY-MM-DD') as date, e.starts_on
+         from participants p
+         join events e on e.id = p.event_id
+         left join certificates c on c.participant_id = p.id
+        where p.email = $1 and e.published and (c.id is not null or ${ELIGIBLE})
+        order by e.starts_on desc nulls first`,
+      [key],
+    );
+  let rows = await read();
+  const due = rows.filter((r) => !r.id);
+  if (due.length) {
+    await Promise.all(due.map((d) => issueCertificates(d.event_id, d.participant_id)));
+    rows = await read();
+  }
+  return rows
+    .filter((r) => r.id && !r.revoked_at)
+    .map((r) => ({ id: r.id, event: r.event, date: r.date ?? "", role: r.role }));
 }
 
 /* ---------- Admin reads ---------- */
@@ -300,33 +287,17 @@ export async function markOpened(token: string) {
   if (rows[0]) await db().query(`insert into certificate_activity (certificate_id, action) values ($1, 'email_open')`, [rows[0].id]);
 }
 
-/* ---------- Templates ---------- */
 
-export type TemplateSummary = TemplateDesign & { events: number };
+/* ---------- Certificate designs ---------- */
 
-// Never selects image_data here: images are served by /template-image/[id].
-export async function listTemplates(): Promise<TemplateSummary[]> {
+export async function listDesigns(): Promise<DesignInfo[]> {
   const rows = await db().query(
-    `select t.id, t.name, t.width, t.height, t.fields, t.updated_at, count(e.id)::int as events
-       from certificate_templates t
-       left join events e on e.template_id = t.id
-      group by t.id
-      order by t.updated_at desc`,
+    `select d.key, d.name, d.description, count(e.id)::int as events
+       from certificate_designs d
+       left join events e on e.design_key = d.key
+      where d.enabled
+      group by d.key
+      order by d.sort, d.name`,
   );
-  return rows.map((r) => ({ ...toTemplate(r), events: r.events }));
-}
-
-export async function getTemplate(id: number): Promise<TemplateDesign | null> {
-  if (!Number.isInteger(id) || id <= 0) return null;
-  const rows = await db().query(
-    `select id, name, width, height, fields, updated_at from certificate_templates where id = $1`,
-    [id],
-  );
-  return rows[0] ? toTemplate(rows[0]) : null;
-}
-
-export async function getTemplateImage(id: number): Promise<{ data: Buffer; type: string } | null> {
-  if (!Number.isInteger(id) || id <= 0) return null;
-  const rows = await db().query(`select image_data, image_type from certificate_templates where id = $1`, [id]);
-  return rows[0] ? { data: Buffer.from(rows[0].image_data, "base64"), type: rows[0].image_type } : null;
+  return rows.map((r) => ({ key: r.key, name: r.name, description: r.description, events: r.events }));
 }

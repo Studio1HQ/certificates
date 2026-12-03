@@ -1,5 +1,4 @@
-import { credentialLine, credentialSubtitle, formatIssued, tokenValues, type CertificateRecord } from "@/lib/types";
-import { TemplateCertificate } from "@/components/TemplateCertificate";
+import { credentialLine, credentialSubtitle, formatIssued, type CertificateRecord } from "@/lib/types";
 import { LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 import { CertStrip } from "@/components/CertStrip";
 
@@ -35,20 +34,10 @@ export function CertifiedTab() {
   );
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function Certificate({ cert, qrSvg, verifyUrl = "" }: { cert: CertificateRecord; qrSvg: string; verifyUrl?: string }) {
   const { event } = cert;
 
-  // Events can use an uploaded template instead of the Studio1 design.
-  if (cert.template) {
-    return (
-      <TemplateCertificate
-        template={cert.template}
-        values={tokenValues(cert, verifyUrl)}
-        qrSvg={qrSvg}
-        label={`Studio1 certificate for ${cert.name}`}
-      />
-    );
-  }
 
   return (
     <article className="cert" id="certificate" aria-label={`Studio1 certificate for ${cert.name}`}>

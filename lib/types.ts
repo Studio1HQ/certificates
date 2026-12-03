@@ -30,7 +30,17 @@ export type EventRecord = {
   emailMessage: string;
   templateId: number | null;
   showPartnerLogos: boolean;
+  series: string; // e.g. "Studio1 Across the Campus"; "" for a one-off event
+  edition: string; // e.g. "TMSL"
+  designKey: string; // a row in certificate_designs
 };
+
+export type DesignInfo = { key: string; name: string; description: string; events: number };
+
+// "Studio1 Across the Campus · TMSL", or just the name for a one-off event.
+export function eventTitle(e: Pick<EventRecord, "name" | "edition">) {
+  return e.edition ? `${e.name} · ${e.edition}` : e.name;
+}
 
 export type CertificateRecord = {
   id: string;
@@ -41,7 +51,6 @@ export type CertificateRecord = {
   revokedAt: string | null;
   verificationHash: string;
   event: EventRecord;
-  template?: TemplateDesign | null;
 };
 
 /* ---------- Custom templates ---------- */

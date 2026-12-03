@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Crumbs, eventCrumbs } from "@/components/organiser/Crumbs";
 import { notFound } from "next/navigation";
 import { deleteParticipant, emailOne, issueOne, setRevoked } from "@/app/organiser/actions";
 import { ActionButton } from "@/components/organiser/forms";
 import { ParticipantForm } from "@/components/organiser/ParticipantForm";
-import { getActivity, getEvent, getParticipant } from "@/lib/data";
+import { getEvent, getParticipant } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
 import { credentialName } from "@/lib/types";
 
@@ -12,18 +13,13 @@ export const metadata = { title: "Attendee" };
 export default async function ParticipantPage({ params }: { params: Promise<{ id: string }> }) {
   const p = await getParticipant(Number((await params).id));
   if (!p) notFound();
-  const [event, activity] = await Promise.all([
-    getEvent(p.eventId),
-    p.certificateId ? getActivity({ certificateId: p.certificateId }) : Promise.resolve(null),
-  ]);
+  const event = await getEvent(p.eventId);
   if (!event) notFound();
   const mail = emailConfigured();
 
   return (
     <>
-      <Link href={`/organiser/events/${event.id}`} className="o-back">
-        ← {event.name}
-      </Link>
+      <Crumbs items={eventCrumbs(event, { label: p.name })} />
       <div className="o-head">
         <div>
           <h1>{p.name}</h1>
@@ -65,22 +61,7 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
                     <dt>Email</dt>
                     <dd>{p.emailStatus === "sent" ? (p.opened ? "Opened" : "Sent") : p.emailStatus === "failed" ? "Failed" : "Not sent"}</dd>
                   </div>
-                  {activity ? (
-                    <>
-                      <div>
-                        <dt>Views</dt>
-                        <dd>{activity.views}</dd>
-                      </div>
-                      <div>
-                        <dt>Downloads</dt>
-                        <dd>{activity.downloads}</dd>
-                      </div>
-                      <div>
-                        <dt>Shares</dt>
-                        <dd>{activity.shares}</dd>
-                      </div>
-                    </>
-                  ) : null}
+
                 </dl>
                 <div className="o-stack">
                   {!p.revoked ? (

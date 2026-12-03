@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Certificate } from "@/components/Certificate";
-import { ROLES, ROLE_LABELS, credentialName, type CertificateRecord, type EventRecord, type Role, type TemplateDesign } from "@/lib/types";
+import { ROLES, ROLE_LABELS, credentialName, type CertificateRecord, type EventRecord, type Role } from "@/lib/types";
 
 export type PreviewPerson = { id: number; name: string; email: string; role: Role; award: string | null; certificateId: string | null };
 
@@ -12,11 +12,9 @@ export type PreviewPerson = { id: number; name: string; email: string; role: Rol
 export function CertificatePreview({
   event,
   people = [],
-  template = null,
 }: {
   event: EventRecord;
   people?: PreviewPerson[];
-  template?: TemplateDesign | null;
 }) {
   const first = people[0];
   const [personId, setPersonId] = useState<number | "sample">(first ? first.id : "sample");
@@ -67,7 +65,6 @@ export function CertificatePreview({
     revokedAt: null,
     verificationHash: "4f2a9c7e1b3d5a60c8e2f9147d6b0a35",
     event: { ...event, name: event.name || "Event name" },
-    template,
   };
 
   return (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Crumbs, eventCrumbs } from "@/components/organiser/Crumbs";
 import { notFound } from "next/navigation";
 import {
   addParticipant,
@@ -10,10 +11,11 @@ import {
   setPublished,
   setRole,
 } from "@/app/organiser/actions";
+import { EventTabs } from "@/components/organiser/EventTabs";
 import { ActionButton, ActionForm, CheckToggle, FileDrop, RoleSelect, Submit } from "@/components/organiser/forms";
 import { getActivity, getEventSummary, listParticipants } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
-import { formatDate, KIND_LABELS, ROLE_LABELS, ROLES, type Role } from "@/lib/types";
+import { eventTitle, formatDate, KIND_LABELS, ROLE_LABELS, ROLES, type Role } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; page?: string }> };
 
@@ -46,36 +48,25 @@ export default async function EventPage({ params, searchParams }: Props) {
   const stats = [
     { label: "Attendees", value: event.participants },
     { label: "Checked in", value: event.checkedIn },
-    { label: "Eligible", value: event.eligible },
     { label: "Certificates", value: event.issued },
     { label: "Emailed", value: activity.emailed },
-    { label: "Opened", value: activity.opens },
-    { label: "Views", value: activity.views },
-    { label: "Downloads", value: activity.downloads },
-    { label: "Shares", value: activity.shares },
   ];
 
   return (
     <>
-      <Link href="/organiser" className="o-back">
-        ← Events
-      </Link>
+      <Crumbs items={eventCrumbs(event)} />
       <div className="o-head">
         <div>
           <div className="o-title-row">
-            <h1>{event.name}</h1>
+            <h1>{eventTitle(event)}</h1>
             <span className={`o-pill ${event.published ? "o-pill-green" : "o-pill-grey"}`}>{event.published ? "Live" : "Draft"}</span>
           </div>
           <p>
             {KIND_LABELS[event.kind]} · {formatDate(event.startsOn)}
-            {event.venue ? ` · ${event.venue}` : ""} · {event.eligibility === "checked_in" ? "Checked-in guests" : "Everyone approved"} get a
-            certificate
+            {event.venue ? ` · ${event.venue}` : ""}
           </p>
         </div>
         <div className="o-head-actions">
-          <Link href={`/organiser/events/${event.id}/edit`} className="o-btn">
-            Edit &amp; preview
-          </Link>
           <ActionButton
             action={setPublished.bind(null, event.id, !event.published)}
             className={event.published ? "o-btn" : "o-btn o-btn-dark"}
@@ -87,7 +78,9 @@ export default async function EventPage({ params, searchParams }: Props) {
         </div>
       </div>
 
-      <section className="o-stats o-stats-9">
+      <EventTabs eventId={event.id} />
+
+      <section className="o-stats o-stats-4">
         {stats.map((s) => (
           <div key={s.label} className="o-stat">
             <span>{s.label}</span>
