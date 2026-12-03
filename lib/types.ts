@@ -14,7 +14,7 @@ export type EventRecord = {
   slug: string;
   name: string;
   kind: EventKind;
-  startsOn: string; // YYYY-MM-DD
+  startsOn: string; // YYYY-MM-DD, or "" while the date is to be confirmed
   venue: string;
   partner: string;
   tagline: string;
@@ -28,6 +28,8 @@ export type EventRecord = {
   published: boolean;
   emailSubject: string;
   emailMessage: string;
+  templateId: number | null;
+  showPartnerLogos: boolean;
 };
 
 export type CertificateRecord = {
@@ -37,8 +39,83 @@ export type CertificateRecord = {
   award: string | null;
   issuedAt: string;
   revokedAt: string | null;
+  verificationHash: string;
   event: EventRecord;
+  template?: TemplateDesign | null;
 };
+
+/* ---------- Custom templates ---------- */
+
+export const FIELD_FONTS = ["sans", "serif", "script", "mono"] as const;
+export type FieldFont = (typeof FIELD_FONTS)[number];
+
+// A placeholder on an uploaded template. Positions and sizes are percentages of the template width/height,
+// so a template renders the same at any size. (x, y) is the anchor: the vertical centre of the field,
+// and its left edge, centre or right edge depending on align.
+export type TemplateField = {
+  id: string;
+  kind: "text" | "qr";
+  label: string;
+  text: string; // with {tokens}
+  x: number;
+  y: number;
+  w: number; // box width (% of template width); for QR codes, the code's size
+  size: number; // font size (% of template width)
+  font: FieldFont;
+  weight: 400 | 500 | 700;
+  color: string;
+  align: "left" | "center" | "right";
+  upper: boolean;
+  spacing: number; // letter spacing in em
+};
+
+export type TemplateDesign = {
+  id: number;
+  name: string;
+  width: number;
+  height: number;
+  fields: TemplateField[];
+  imageUrl: string;
+};
+
+export const TOKENS = [
+  { token: "{name}", label: "Participant name" },
+  { token: "{event}", label: "Event name" },
+  { token: "{event_date}", label: "Event date" },
+  { token: "{issue_date}", label: "Issue date" },
+  { token: "{credential}", label: "Credential" },
+  { token: "{role}", label: "Role" },
+  { token: "{award}", label: "Award" },
+  { token: "{venue}", label: "Venue" },
+  { token: "{id}", label: "Certificate ID" },
+  { token: "{hash}", label: "Verification hash" },
+  { token: "{verify_url}", label: "Verification link" },
+] as const;
+
+// "4F2A9C...": short, readable form of the verification hash for printing.
+export function shortHash(hash: string) {
+  return (hash || "").slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
+}
+
+export function tokenValues(cert: CertificateRecord, verifyUrl: string): Record<string, string> {
+  return {
+    name: cert.name,
+    event: cert.event.name,
+    event_date: formatDate(cert.event.startsOn),
+    issue_date: formatIssued(cert.issuedAt),
+    credential: credentialName(cert.role),
+    role: ROLE_LABELS[cert.role],
+    award: cert.award ?? "",
+    venue: cert.event.venue,
+    id: cert.id,
+    hash: shortHash(cert.verificationHash),
+    verify_url: verifyUrl,
+  };
+}
+
+export function fillTokens(text: string, values: Record<string, string>) {
+  return text.replace(/\{([a-z_]+)\}/g, (m, key: string) => (key in values ? values[key] : m));
+}
 
 export const ROLE_LABELS: Record<Role, string> = {
   participant: "Participant",
@@ -95,8 +172,18 @@ export function credentialLine(role: Role, award: string | null) {
   return `For contributing as ${/^[AEIOU]/.test(label) ? "an" : "a"} ${label} at`;
 }
 
-export function formatDate(iso: string) {
+export const DATE_TBC = "Date to be confirmed";
+
+// Issue dates are timestamps; show them as the calendar date in India, where Studio1 issues them.
+export function formatIssued(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return DATE_TBC;
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
+}
+
+export function formatDate(iso: string | null | undefined) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return DATE_TBC;
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`),
+    new Date(`${iso.slice(0, 10)}T00:00:00Z`),
   );
 }

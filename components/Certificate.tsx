@@ -1,4 +1,5 @@
-import { credentialLine, credentialSubtitle, formatDate, type CertificateRecord } from "@/lib/types";
+import { credentialLine, credentialSubtitle, formatIssued, tokenValues, type CertificateRecord } from "@/lib/types";
+import { TemplateCertificate } from "@/components/TemplateCertificate";
 import { LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 import { CertStrip } from "@/components/CertStrip";
 
@@ -34,8 +35,20 @@ export function CertifiedTab() {
   );
 }
 
-export function Certificate({ cert, qrSvg }: { cert: CertificateRecord; qrSvg: string }) {
+export function Certificate({ cert, qrSvg, verifyUrl = "" }: { cert: CertificateRecord; qrSvg: string; verifyUrl?: string }) {
   const { event } = cert;
+
+  // Events can use an uploaded template instead of the Studio1 design.
+  if (cert.template) {
+    return (
+      <TemplateCertificate
+        template={cert.template}
+        values={tokenValues(cert, verifyUrl)}
+        qrSvg={qrSvg}
+        label={`Studio1 certificate for ${cert.name}`}
+      />
+    );
+  }
 
   return (
     <article className="cert" id="certificate" aria-label={`Studio1 certificate for ${cert.name}`}>
@@ -67,7 +80,7 @@ export function Certificate({ cert, qrSvg }: { cert: CertificateRecord; qrSvg: s
           {event.description ? <p className="cert-body cert-desc">{event.description}</p> : null}
 
           <p className="cert-body cert-gap">
-            Date of issue: <strong>{formatDate(event.startsOn)}</strong>
+            Date of issue: <strong>{formatIssued(cert.issuedAt)}</strong>
           </p>
         </div>
       </div>
@@ -108,7 +121,7 @@ export function Certificate({ cert, qrSvg }: { cert: CertificateRecord; qrSvg: s
           aria-label="QR code linking to this certificate's verification page"
           dangerouslySetInnerHTML={{ __html: qrSvg }}
         />
-        {event.partners.length ? (
+        {event.showPartnerLogos && event.partners.length ? (
           <div className="cert-partners">
             {event.partners.slice(0, 3).map((p, i) => (
               <img key={p.name} className={i === 0 ? "cert-partner cert-partner-lead" : "cert-partner"} src={p.logo} alt={p.name} />

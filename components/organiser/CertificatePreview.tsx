@@ -3,19 +3,29 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Certificate } from "@/components/Certificate";
-import { ROLES, ROLE_LABELS, credentialName, type CertificateRecord, type EventRecord, type Role } from "@/lib/types";
+import { ROLES, ROLE_LABELS, credentialName, type CertificateRecord, type EventRecord, type Role, type TemplateDesign } from "@/lib/types";
 
 export type PreviewPerson = { id: number; name: string; email: string; role: Role; award: string | null; certificateId: string | null };
 
 // Live preview of the certificate, redrawn as the event form changes.
 // Organisers can preview with a sample name or with a real attendee from the database.
-export function CertificatePreview({ event, people = [] }: { event: EventRecord; people?: PreviewPerson[] }) {
+export function CertificatePreview({
+  event,
+  people = [],
+  template = null,
+}: {
+  event: EventRecord;
+  people?: PreviewPerson[];
+  template?: TemplateDesign | null;
+}) {
   const first = people[0];
   const [personId, setPersonId] = useState<number | "sample">(first ? first.id : "sample");
   const [name, setName] = useState(first?.name ?? "Aarav Sharma");
   const [role, setRole] = useState<Role>(first?.role ?? "participant");
   const [award, setAward] = useState(first?.award ?? "1st Place");
   const [qr, setQr] = useState("");
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
 
   const person = personId === "sample" ? null : people.find((p) => p.id === personId) ?? null;
   const year = /^\d{4}/.test(event.startsOn) ? event.startsOn.slice(0, 4) : String(new Date().getFullYear());
@@ -55,11 +65,9 @@ export function CertificatePreview({ event, people = [] }: { event: EventRecord;
     award: role === "winner" || role === "runner_up" ? award : null,
     issuedAt: new Date().toISOString(),
     revokedAt: null,
-    event: {
-      ...event,
-      name: event.name || "Event name",
-      startsOn: /^\d{4}-\d{2}-\d{2}$/.test(event.startsOn) ? event.startsOn : new Date().toISOString().slice(0, 10),
-    },
+    verificationHash: "4f2a9c7e1b3d5a60c8e2f9147d6b0a35",
+    event: { ...event, name: event.name || "Event name" },
+    template,
   };
 
   return (
@@ -73,7 +81,7 @@ export function CertificatePreview({ event, people = [] }: { event: EventRecord;
       </header>
 
       <div className="o-preview-frame">
-        <Certificate cert={cert} qrSvg={qr} />
+        <Certificate cert={cert} qrSvg={qr} verifyUrl={`${origin}/certificate/${id}`} />
       </div>
 
       <div className="o-preview-controls">

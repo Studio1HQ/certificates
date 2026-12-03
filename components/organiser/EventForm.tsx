@@ -4,7 +4,8 @@ import { useActionState, useState } from "react";
 import { saveEvent } from "@/app/organiser/actions";
 import { CertificatePreview, type PreviewPerson } from "@/components/organiser/CertificatePreview";
 import { Message, Submit } from "@/components/organiser/forms";
-import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
+import Link from "next/link";
+import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord, type TemplateDesign } from "@/lib/types";
 
 const BLANK: EventRecord = {
   id: 0,
@@ -25,6 +26,8 @@ const BLANK: EventRecord = {
   published: false,
   emailSubject: "",
   emailMessage: "",
+  templateId: null,
+  showPartnerLogos: false,
 };
 
 const lines = (v: FormDataEntryValue | null) =>
@@ -47,6 +50,8 @@ function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
     tagline: str("tagline"),
     summary: str("summary"),
     description: str("description"),
+    templateId: Number(str("template_id")) || null,
+    showPartnerLogos: d.get("show_partner_logos") === "on",
     partners: lines(d.get("partners"))
       .map((l) => {
         const [name = "", logo = ""] = l.split("|").map((x) => x.trim());
@@ -56,7 +61,15 @@ function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
   };
 }
 
-export function EventForm({ event, people = [] }: { event?: EventRecord; people?: PreviewPerson[] }) {
+export function EventForm({
+  event,
+  people = [],
+  templates = [],
+}: {
+  event?: EventRecord;
+  people?: PreviewPerson[];
+  templates?: TemplateDesign[];
+}) {
   const [state, action] = useActionState(saveEvent, null);
   const e = event;
   const [draft, setDraft] = useState<EventRecord>(event ?? BLANK);
@@ -70,7 +83,10 @@ export function EventForm({ event, people = [] }: { event?: EventRecord; people?
       <section className="o-card">
         <header className="o-card-head">
           <h2>Event</h2>
-          <p>Shown on every certificate and on its verification page.</p>
+          <p>
+            Details can be tentative. Leave the date blank until it&apos;s confirmed, and change the venue or plans any time:
+            every certificate updates automatically.
+          </p>
         </header>
         <div className="o-grid">
           <label className="o-field o-span-2">
@@ -88,8 +104,8 @@ export function EventForm({ event, people = [] }: { event?: EventRecord; people?
             </select>
           </label>
           <label className="o-field">
-            <span>Date</span>
-            <input className="o-input" type="date" name="starts_on" defaultValue={e?.startsOn} required />
+            <span>Date (optional)</span>
+            <input className="o-input" type="date" name="starts_on" defaultValue={e?.startsOn} />
           </label>
           <label className="o-field">
             <span>Venue</span>
@@ -153,6 +169,26 @@ export function EventForm({ event, people = [] }: { event?: EventRecord; people?
           <p>Who gets one, and when people can find theirs.</p>
         </header>
         <div className="o-grid">
+          <label className="o-field o-span-2">
+            <span>
+              Certificate design · <Link href="/organiser/templates">Manage templates</Link>
+            </span>
+            <select className="o-select" name="template_id" defaultValue={e?.templateId ?? ""}>
+              <option value="">Studio1 design</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="o-check o-span-2">
+            <input type="checkbox" name="show_partner_logos" defaultChecked={e?.showPartnerLogos ?? false} />
+            <span>
+              <strong>Show partner logos on certificates</strong>
+              <small>Off by default: certificates carry Studio1 branding only. Partner logos still appear on the verification page.</small>
+            </span>
+          </label>
           <fieldset className="o-field o-span-2 o-radios">
             <span>Who gets a certificate</span>
             <label>
@@ -215,7 +251,7 @@ export function EventForm({ event, people = [] }: { event?: EventRecord; people?
       </div>
     </form>
     <aside className="o-editor-side">
-      <CertificatePreview event={draft} people={people} />
+      <CertificatePreview event={draft} people={people} template={templates.find((t) => t.id === draft.templateId) ?? null} />
     </aside>
     </div>
   );

@@ -8,7 +8,7 @@ import { CertificateActions } from "@/components/CertificateActions";
 import { TrackView } from "@/components/TrackView";
 import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
-import { credentialName, formatDate, ROLE_LABELS } from "@/lib/types";
+import { credentialName, formatDate, formatIssued, ROLE_LABELS, shortHash } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const cert = await getCertificate((await params).id);
   if (!cert) return { title: "Certificate not found" };
   const title = `${cert.name} · ${cert.event.name}`;
-  const description = `Verified Studio1 ${credentialName(cert.role).toLowerCase()} issued to ${cert.name} for ${cert.event.name}, ${formatDate(cert.event.startsOn)}. Certificate ID ${cert.id}.`;
+  const description = `Verified Studio1 ${credentialName(cert.role).toLowerCase()} issued to ${cert.name} for ${cert.event.name}${cert.event.startsOn ? `, ${formatDate(cert.event.startsOn)}` : ""}. Certificate ID ${cert.id}.`;
   return {
     title,
     description,
@@ -32,7 +32,8 @@ export default async function CertificatePage({ params }: Props) {
   if (!cert) notFound();
   const { event } = cert;
   const revoked = Boolean(cert.revokedAt);
-  const date = formatDate(event.startsOn);
+  const date = event.startsOn ? formatDate(event.startsOn) : "";
+  const issued = formatIssued(cert.issuedAt);
   const credential = credentialName(cert.role);
 
   const url = `${await getOrigin()}/certificate/${cert.id}`;
@@ -49,9 +50,11 @@ export default async function CertificatePage({ params }: Props) {
     ["Credential", credential],
     ...(cert.role !== "participant" ? ([["Role", cert.award ? `${ROLE_LABELS[cert.role]} · ${cert.award}` : ROLE_LABELS[cert.role]]] as [string, string][]) : []),
     ["Event", event.name],
-    ["Date", date],
+    ["Event date", date || "To be confirmed"],
+    ["Issued on", issued],
     ...(event.venue ? ([["Venue", event.venue]] as [string, string][]) : []),
     ["Issued by", "Studio1"],
+    ...(cert.verificationHash ? ([["Verification hash", shortHash(cert.verificationHash)]] as [string, string][]) : []),
     ...(event.hosts.length ? ([["Hosted by", event.hosts.map((h) => h.name).join(" & ")]] as [string, string][]) : []),
     ...(event.partner ? ([["In partnership with", event.partner]] as [string, string][]) : []),
   ];
@@ -84,14 +87,14 @@ export default async function CertificatePage({ params }: Props) {
           </p>
         ) : (
           <p>
-            Awarded a {credential} for <strong>{event.name}</strong>, hosted by Studio1 on {date}
+            Awarded a {credential} for <strong>{event.name}</strong>, hosted by Studio1{date ? ` on ${date}` : ""}
             {event.venue ? ` at ${event.venue}` : ""}.
           </p>
         )}
       </section>
 
       <div className={`cert-frame${revoked ? " is-revoked" : ""}`}>
-        <Certificate cert={cert} qrSvg={qrSvg} />
+        <Certificate cert={cert} qrSvg={qrSvg} verifyUrl={url} />
       </div>
 
       {!revoked ? (
@@ -108,6 +111,9 @@ export default async function CertificatePage({ params }: Props) {
               hosts: event.hosts.map((h) => h.name),
               credential,
               kind: event.kind,
+              role: cert.role,
+              roleLabel: ROLE_LABELS[cert.role],
+              award: cert.award,
             }}
           />
         </>
@@ -165,7 +171,7 @@ export default async function CertificatePage({ params }: Props) {
             {details.map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
-                <dd className={k === "Certificate ID" ? "mono" : undefined}>{v}</dd>
+                <dd className={k === "Certificate ID" || k === "Verification hash" ? "mono" : undefined}>{v}</dd>
               </div>
             ))}
             <div>

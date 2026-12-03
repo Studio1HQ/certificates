@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import type { CertificateRecord, EventRecord, Role } from "@/lib/types";
+import type { CertificateRecord, EventRecord, Role, TemplateDesign, TemplateField } from "@/lib/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -9,7 +9,7 @@ type Row = Record<string, any>;
 const EVENT_COLUMNS = `
   e.id, e.slug, e.name, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.partner,
   e.tagline, e.summary, e.description, e.hosts, e.sessions, e.partners, e.luma_event_id,
-  e.eligibility, e.published, e.email_subject, e.email_message`;
+  e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos`;
 
 // Whether participant "p" of event "e" qualifies for a certificate.
 export const ELIGIBLE = `(p.role <> 'participant' or p.checked_in
@@ -21,7 +21,7 @@ export function toEvent(r: Row): EventRecord {
     slug: r.slug,
     name: r.name,
     kind: r.kind,
-    startsOn: r.starts_on,
+    startsOn: r.starts_on ?? "",
     venue: r.venue,
     partner: r.partner,
     tagline: r.tagline,
@@ -35,6 +35,23 @@ export function toEvent(r: Row): EventRecord {
     published: r.published,
     emailSubject: r.email_subject ?? "",
     emailMessage: r.email_message ?? "",
+    templateId: r.template_id ?? null,
+    showPartnerLogos: Boolean(r.show_partner_logos),
+  };
+}
+
+export function templateImageUrl(id: number, updatedAt: string | Date) {
+  return `/template-image/${id}?v=${new Date(updatedAt).getTime()}`;
+}
+
+function toTemplate(r: Row): TemplateDesign {
+  return {
+    id: r.id,
+    name: r.name,
+    width: r.width,
+    height: r.height,
+    fields: (r.fields ?? []) as TemplateField[],
+    imageUrl: templateImageUrl(r.id, r.updated_at),
   };
 }
 
@@ -42,10 +59,12 @@ export async function getCertificate(id: string): Promise<CertificateRecord | nu
   const key = decodeURIComponent(id).trim().toUpperCase();
   if (!/^S1-\d{4}-\d{1,6}$/.test(key)) return null;
   const rows = await db().query(
-    `select c.id as cert_id, c.name as cert_name, c.issued_at, c.revoked_at, p.role, p.award, ${EVENT_COLUMNS}
+    `select c.id as cert_id, c.name as cert_name, c.issued_at, c.revoked_at, c.verification_hash, p.role, p.award, ${EVENT_COLUMNS},
+            t.id as t_id, t.name as t_name, t.width as t_width, t.height as t_height, t.fields as t_fields, t.updated_at as t_updated_at
        from certificates c
        join participants p on p.id = c.participant_id
        join events e on e.id = p.event_id
+       left join certificate_templates t on t.id = e.template_id
       where c.id = $1`,
     [key],
   );
@@ -58,7 +77,11 @@ export async function getCertificate(id: string): Promise<CertificateRecord | nu
     award: r.award,
     issuedAt: new Date(r.issued_at).toISOString(),
     revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
+    verificationHash: r.verification_hash ?? "",
     event: toEvent(r),
+    template: r.t_id
+      ? toTemplate({ id: r.t_id, name: r.t_name, width: r.t_width, height: r.t_height, fields: r.t_fields, updated_at: r.t_updated_at })
+      : null,
   };
 }
 
@@ -75,7 +98,8 @@ export async function issueCertificates(eventId: number, participantId?: number)
           and ${ELIGIBLE}
           and not exists (select 1 from certificates c where c.participant_id = p.id)
      ),
-     yr as (select extract(year from starts_on)::int as y from events where id = $1),
+     -- Year from the event date, or the year of issue while the date is to be confirmed.
+     yr as (select coalesce(extract(year from starts_on), extract(year from now()))::int as y from events where id = $1),
      total as (select count(*)::int as n from todo),
      bump as (
        insert into certificate_counters (year, last)
@@ -83,8 +107,9 @@ export async function issueCertificates(eventId: number, participantId?: number)
        on conflict (year) do update set last = certificate_counters.last + excluded.last
        returning last
      )
-     insert into certificates (id, participant_id, name)
-     select 'S1-' || yr.y || '-' || lpad((bump.last - total.n + todo.rn)::text, 4, '0'), todo.id, todo.name
+     insert into certificates (id, participant_id, name, verification_hash)
+     select 'S1-' || yr.y || '-' || lpad((bump.last - total.n + todo.rn)::text, 4, '0'), todo.id, todo.name,
+            encode(sha256(convert_to(todo.id::text || ':' || todo.name || ':' || gen_random_uuid()::text, 'UTF8')), 'hex')
        from todo, yr, total, bump
      on conflict (participant_id) do nothing
      returning id`,
@@ -113,7 +138,7 @@ export async function findCertificatesByEmail(email: string): Promise<FoundCerti
        join participants p on p.id = c.participant_id
        join events e on e.id = p.event_id
       where p.email = $1 and e.published and c.revoked_at is null
-      order by e.starts_on desc`,
+      order by e.starts_on desc nulls first`,
     [key],
   );
   return rows.map((r) => ({ id: r.id, event: r.event, date: r.date, role: r.role }));
@@ -134,7 +159,7 @@ export async function listEvents(): Promise<EventSummary[]> {
        left join participants p on p.event_id = e.id
        left join certificates c on c.participant_id = p.id and c.revoked_at is null
       group by e.id
-      order by e.starts_on desc, e.id desc`,
+      order by e.starts_on desc nulls first, e.id desc`,
   );
   return rows.map((r) => ({
     ...toEvent(r),
@@ -256,7 +281,7 @@ export async function getActivity(scope: { eventId?: number; certificateId?: str
   return rows[0] as Activity;
 }
 
-export const TRACKED = ["view", "download_pdf", "download_png", "copy_image", "share_linkedin", "share_x", "share_whatsapp", "share_facebook"] as const;
+export const TRACKED = ["view", "download_pdf", "download_png", "copy_image", "share_linkedin", "share_x", "share_whatsapp", "share_facebook", "share_native"] as const;
 export type TrackedAction = (typeof TRACKED)[number];
 
 export async function track(certificateId: string, action: TrackedAction) {
@@ -273,4 +298,35 @@ export async function markOpened(token: string) {
     [token],
   );
   if (rows[0]) await db().query(`insert into certificate_activity (certificate_id, action) values ($1, 'email_open')`, [rows[0].id]);
+}
+
+/* ---------- Templates ---------- */
+
+export type TemplateSummary = TemplateDesign & { events: number };
+
+// Never selects image_data here: images are served by /template-image/[id].
+export async function listTemplates(): Promise<TemplateSummary[]> {
+  const rows = await db().query(
+    `select t.id, t.name, t.width, t.height, t.fields, t.updated_at, count(e.id)::int as events
+       from certificate_templates t
+       left join events e on e.template_id = t.id
+      group by t.id
+      order by t.updated_at desc`,
+  );
+  return rows.map((r) => ({ ...toTemplate(r), events: r.events }));
+}
+
+export async function getTemplate(id: number): Promise<TemplateDesign | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const rows = await db().query(
+    `select id, name, width, height, fields, updated_at from certificate_templates where id = $1`,
+    [id],
+  );
+  return rows[0] ? toTemplate(rows[0]) : null;
+}
+
+export async function getTemplateImage(id: number): Promise<{ data: Buffer; type: string } | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const rows = await db().query(`select image_data, image_type from certificate_templates where id = $1`, [id]);
+  return rows[0] ? { data: Buffer.from(rows[0].image_data, "base64"), type: rows[0].image_type } : null;
 }

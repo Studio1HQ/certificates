@@ -34,6 +34,13 @@ const Icon = {
       <path d="M10 8l-4 4 4 4M6 12h9" />
     </svg>
   ),
+  template: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M7.5 10h9M7.5 13.5h5" />
+      <circle cx="16" cy="15" r="1.6" />
+    </svg>
+  ),
   menu: (
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 7h16M4 12h16M4 17h16" />
@@ -139,6 +146,14 @@ export function Sidebar({ events, logout }: { events: NavEvent[]; logout: () => 
           >
             {Icon.plus}
             New event
+          </Link>
+          <Link
+            href="/organiser/templates"
+            className={`o-side-link${path.startsWith("/organiser/templates") ? " is-active" : ""}`}
+            aria-current={path.startsWith("/organiser/templates") ? "page" : undefined}
+          >
+            {Icon.template}
+            Templates
           </Link>
         </nav>
 

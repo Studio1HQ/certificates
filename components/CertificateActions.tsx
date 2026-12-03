@@ -185,6 +185,7 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
         url={url}
         id={id}
         info={share}
+        getImage={prepareCopy}
       />
 
       {error ? <p className="actions-error" role="alert">{error}</p> : null}

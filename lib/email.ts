@@ -54,7 +54,7 @@ export function renderEmail(event: EventRecord, r: Recipient, origin: string) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f4f4f5;">
     <tr><td style="padding-top:18px;font-size:13px;line-height:1.7;color:#71717a;">
       <strong style="color:#27272a;">${esc(event.name)}</strong><br>
-      ${esc(formatDate(event.startsOn))}${event.venue ? ` · ${esc(event.venue)}` : ""}<br>
+      ${[event.startsOn ? esc(formatDate(event.startsOn)) : "", esc(event.venue)].filter(Boolean).join(" · ")}<br>
       Certificate ID: <span style="font-family:Menlo,Consolas,monospace;color:#27272a;">${esc(r.certificateId)}</span>
     </td></tr>
   </table>
@@ -74,7 +74,7 @@ ${message}
 View your certificate: ${url}
 
 ${event.name}
-${formatDate(event.startsOn)}${event.venue ? ` · ${event.venue}` : ""}
+${[event.startsOn ? formatDate(event.startsOn) : "", event.venue].filter(Boolean).join(" · ")}
 Certificate ID: ${r.certificateId}
 
 — Studio1`;

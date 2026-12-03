@@ -44,7 +44,7 @@ export default async function CertificateCard({ params }: { params: Promise<{ id
                 {cert.name}
               </div>
               <div style={{ display: "flex", marginTop: 22, fontSize: 34, color: "#3f3f46" }}>
-                {cert.event.name} · {formatDate(cert.event.startsOn)}
+                {cert.event.startsOn ? `${cert.event.name} · ${formatDate(cert.event.startsOn)}` : cert.event.name}
               </div>
             </div>
           ) : (
