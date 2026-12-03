@@ -43,19 +43,13 @@ export function ShareDialog({
   open,
   onClose,
   url,
-  onCopyImage,
-  imageCopied,
-  copyingImage,
 }: {
   open: boolean;
   onClose: () => void;
   url: string;
-  onCopyImage: () => void;
-  imageCopied: boolean;
-  copyingImage: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [caption, setCaption] = useState(() => buildCaption(url));
+  const caption = buildCaption(url);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -68,15 +62,6 @@ export function ShareDialog({
   function flash(text: string) {
     setNote(text);
     setTimeout(() => setNote(""), 2600);
-  }
-
-  async function copyCaption() {
-    try {
-      await navigator.clipboard.writeText(caption);
-      flash("Caption copied");
-    } catch {
-      flash("Couldn't copy the caption. Select it and copy it yourself.");
-    }
   }
 
   async function shareTo(network: Network) {
@@ -109,7 +94,7 @@ export function ShareDialog({
         <header className="share-head">
           <div>
             <h2 id="share-title">Share your certificate</h2>
-            <p>A caption is ready for you. Edit it however you like.</p>
+            <p>Post it with a ready-made caption and hashtags.</p>
           </div>
           <button type="button" className="share-close" aria-label="Close" onClick={onClose}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -118,31 +103,6 @@ export function ShareDialog({
           </button>
         </header>
 
-        <label className="share-label" htmlFor="share-caption">
-          Caption
-          <span>{caption.length} characters</span>
-        </label>
-        <textarea id="share-caption" className="share-caption" value={caption} onChange={(e) => setCaption(e.target.value)} rows={10} spellCheck />
-
-        <div className="share-copy">
-          <button type="button" className="btn-ghost" onClick={copyCaption}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="8.5" y="8.5" width="12" height="12" rx="2.5" />
-              <path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
-            </svg>
-            Copy caption
-          </button>
-          <button type="button" className="btn-ghost" onClick={onCopyImage} disabled={copyingImage}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-              <circle cx="9" cy="10" r="1.6" />
-              <path d="M20.5 15.5l-4.6-4.6a1.5 1.5 0 0 0-2.1 0L5 19.5" />
-            </svg>
-            {copyingImage ? "Copying image…" : imageCopied ? "Image copied" : "Copy image"}
-          </button>
-        </div>
-
-        <p className="share-label">Share on</p>
         <div className="share-networks">
           {NETWORKS.map((n) => (
             <button key={n.key} type="button" className={`share-net share-${n.key}`} onClick={() => shareTo(n.key)}>
@@ -155,7 +115,7 @@ export function ShareDialog({
         </div>
 
         <p className="share-tip" role="status">
-          {note || "Tip: copy the image first, then paste it into your post with the caption."}
+          {note}
         </p>
       </div>
     </dialog>

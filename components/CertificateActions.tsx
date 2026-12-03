@@ -180,9 +180,6 @@ export function CertificateActions({ name, id, url }: { name: string; id: string
         open={sharing}
         onClose={() => setSharing(false)}
         url={url}
-        onCopyImage={copyImage}
-        imageCopied={imageCopied}
-        copyingImage={busy === "copy"}
       />
 
       {error ? <p className="actions-error" role="alert">{error}</p> : null}
