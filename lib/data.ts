@@ -136,7 +136,7 @@ export async function findCertificatesByEmail(email: string): Promise<FoundCerti
 
 export type EventSummary = EventRecord & { participants: number; eligible: number; issued: number; checkedIn: number };
 
-export async function listEvents(): Promise<EventSummary[]> {
+export const listEvents = cache(async function listEvents(): Promise<EventSummary[]> {
   const rows = await db().query(
     `select ${EVENT_COLUMNS},
             count(p.id)::int as participants,
@@ -156,7 +156,7 @@ export async function listEvents(): Promise<EventSummary[]> {
     issued: r.issued,
     checkedIn: r.checked_in,
   }));
-}
+});
 
 export async function getEventSummary(id: number): Promise<EventSummary | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
