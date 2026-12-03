@@ -1,5 +1,6 @@
 import { Brand } from "@/components/Brand";
 import { Issuer } from "@/components/Issuer";
+import { SecretLogo } from "@/components/SecretLogo";
 
 const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
@@ -25,7 +26,9 @@ export default function Page() {
     <main className="page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <h1 className="title-lockup">
-        <Brand label="Studio1 Certification" />
+        <SecretLogo>
+          <Brand label="Studio1 Certification" />
+        </SecretLogo>
       </h1>
       <Issuer />
     </main>
