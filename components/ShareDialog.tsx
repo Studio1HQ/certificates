@@ -1,23 +1,42 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { EVENT } from "@/lib/event";
+import { trackAction } from "@/lib/track-client";
 
-const HASHTAGS = ["#Studio1", "#Studio1AcrossTheCampus", "#Studio1Certified", "#RCCIIT", "#ACM", "#AI", "#OpenSource", "#LearningInPublic"];
+export type ShareInfo = { event: string; venue: string; partner: string; hosts: string[]; credential: string; kind: string };
 
-export function buildCaption(url: string) {
-  const hosts = EVENT.hosts.map((h) => h.name).join(" and ");
+// "Studio1 Across the Campus" -> "#Studio1AcrossTheCampus"
+const tag = (s: string) =>
+  "#" +
+  s
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .split(" ")
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join("");
+
+function hashtags(info: ShareInfo) {
+  const kind = info.kind === "session" ? "" : tag(info.kind);
+  return [...new Set(["#Studio1", tag(info.event), "#Studio1Certified", kind, "#LearningInPublic"].filter(Boolean))].join(" ");
+}
+
+export function buildCaption(url: string, info: ShareInfo) {
+  const where = info.venue ? ` at ${info.venue}` : "";
+  const partner = info.partner ? `, held in partnership with the ${info.partner}` : "";
+  const thanks = info.hosts.length
+    ? `Thank you to ${info.hosts.join(" and ")} for hosting${info.partner ? `, and to the ${info.partner} for making it happen` : ""}.`
+    : "Thank you to the Studio1 team for making it happen.";
   return [
-    `I'm happy to share that I've received a Certificate of Participation from Studio1 for attending ${EVENT.name} at ${EVENT.venue}, held in partnership with the ${EVENT.partner}.`,
-    `The session covered AI, open-source models and what's next in tech. Thank you to ${hosts} for hosting, and to the ${EVENT.partner} for bringing it to campus.`,
+    `I'm happy to share that I've received a ${info.credential} from Studio1 for ${info.event}${where}${partner}.`,
+    thanks,
     `Verify my certificate: ${url}`,
-    HASHTAGS.join(" "),
+    hashtags(info),
   ].join("\n\n");
 }
 
 // X allows 280 characters, so it gets a shorter version.
-function shortCaption() {
-  return `I've earned a Certificate of Participation from Studio1 for ${EVENT.name} at ${EVENT.venue}. #Studio1 #Studio1Certified #AI #OpenSource`;
+function shortCaption(info: ShareInfo) {
+  return `I've earned a ${info.credential} from Studio1 for ${info.event}. #Studio1 #Studio1Certified`;
 }
 
 const ICONS = {
@@ -43,13 +62,17 @@ export function ShareDialog({
   open,
   onClose,
   url,
+  id,
+  info,
 }: {
   open: boolean;
   onClose: () => void;
   url: string;
+  id: string;
+  info: ShareInfo;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const caption = buildCaption(url);
+  const caption = buildCaption(url, info);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -68,7 +91,7 @@ export function ShareDialog({
     const u = encodeURIComponent(url);
     const links: Record<Network, string> = {
       linkedin: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(caption)}`,
-      x: `https://x.com/intent/post?text=${encodeURIComponent(shortCaption())}&url=${u}`,
+      x: `https://x.com/intent/post?text=${encodeURIComponent(shortCaption(info))}&url=${u}`,
       whatsapp: `https://wa.me/?text=${encodeURIComponent(caption)}`,
       facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
     };
@@ -79,6 +102,7 @@ export function ShareDialog({
         flash("Caption copied. Paste it into your post.");
       } catch {}
     }
+    trackAction(id, `share_${network}`);
     window.open(links[network], "_blank", "noopener,noreferrer,width=720,height=720");
   }
 

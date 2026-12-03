@@ -5,34 +5,37 @@ import QRCode from "qrcode";
 import { Brand } from "@/components/Brand";
 import { Certificate, CertifiedTab, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
-import { EVENT } from "@/lib/event";
-import { findById } from "@/lib/recipients";
+import { TrackView } from "@/components/TrackView";
+import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
+import { credentialName, formatDate, ROLE_LABELS } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  const recipient = findById(id);
-  if (!recipient) return { title: "Certificate not found" };
-  const title = `${recipient.name} · ${EVENT.name}`;
-  const description = `Verified Studio1 certificate of participation issued to ${recipient.name} for ${EVENT.name}, ${EVENT.date}. Certificate ID ${recipient.id}.`;
+  const cert = await getCertificate((await params).id);
+  if (!cert) return { title: "Certificate not found" };
+  const title = `${cert.name} · ${cert.event.name}`;
+  const description = `Verified Studio1 ${credentialName(cert.role).toLowerCase()} issued to ${cert.name} for ${cert.event.name}, ${formatDate(cert.event.startsOn)}. Certificate ID ${cert.id}.`;
   return {
     title,
     description,
-    alternates: { canonical: `/certificate/${recipient.id}` },
-    openGraph: { title, description, url: `/certificate/${recipient.id}` },
+    alternates: { canonical: `/certificate/${cert.id}` },
+    openGraph: { title, description, url: `/certificate/${cert.id}` },
     twitter: { title, description },
     robots: { index: false, follow: false },
   };
 }
 
 export default async function CertificatePage({ params }: Props) {
-  const { id } = await params;
-  const recipient = findById(id);
-  if (!recipient) notFound();
+  const cert = await getCertificate((await params).id);
+  if (!cert) notFound();
+  const { event } = cert;
+  const revoked = Boolean(cert.revokedAt);
+  const date = formatDate(event.startsOn);
+  const credential = credentialName(cert.role);
 
-  const url = `${await getOrigin()}/certificate/${recipient.id}`;
+  const url = `${await getOrigin()}/certificate/${cert.id}`;
   const qrSvg = await QRCode.toString(url, {
     type: "svg",
     errorCorrectionLevel: "M",
@@ -41,16 +44,19 @@ export default async function CertificatePage({ params }: Props) {
   });
 
   const details: [string, string][] = [
-    ["Recipient", recipient.name],
-    ["Certificate ID", recipient.id],
-    ["Credential", "Certificate of Participation"],
-    ["Event", EVENT.name],
-    ["Date", recipient.date || EVENT.date],
-    ["Venue", recipient.place || EVENT.venue],
+    ["Recipient", cert.name],
+    ["Certificate ID", cert.id],
+    ["Credential", credential],
+    ...(cert.role !== "participant" ? ([["Role", cert.award ? `${ROLE_LABELS[cert.role]} · ${cert.award}` : ROLE_LABELS[cert.role]]] as [string, string][]) : []),
+    ["Event", event.name],
+    ["Date", date],
+    ...(event.venue ? ([["Venue", event.venue]] as [string, string][]) : []),
     ["Issued by", "Studio1"],
-    ["Hosted by", EVENT.hosts.map((h) => h.name).join(" & ")],
-    ["In partnership with", EVENT.partner],
+    ...(event.hosts.length ? ([["Hosted by", event.hosts.map((h) => h.name).join(" & ")]] as [string, string][]) : []),
+    ...(event.partner ? ([["In partnership with", event.partner]] as [string, string][]) : []),
   ];
+
+  const hasAbout = event.tagline || event.summary || event.sessions.length || event.hosts.length || event.partners.length;
 
   return (
     <main className="verify">
@@ -65,57 +71,95 @@ export default async function CertificatePage({ params }: Props) {
 
       <section className="verify-hero">
         <h1>
-          {recipient.name}
-          <span className="vtick" tabIndex={0} role="img" aria-label="Verified by Studio1" data-tip="Verified by Studio1">
-            <VerifiedTick id="hero-tick" />
-          </span>
+          {cert.name}
+          {!revoked ? (
+            <span className="vtick" tabIndex={0} role="img" aria-label="Verified by Studio1" data-tip="Verified by Studio1">
+              <VerifiedTick id="hero-tick" />
+            </span>
+          ) : null}
         </h1>
-        <p>
-          Awarded a Certificate of Participation for <strong>{EVENT.name}</strong>, hosted by Studio1
-          on {recipient.date || EVENT.date} at {recipient.place || EVENT.venue}.
-        </p>
+        {revoked ? (
+          <p className="verify-revoked" role="alert">
+            This certificate was revoked by Studio1 and is no longer valid.
+          </p>
+        ) : (
+          <p>
+            Awarded a {credential} for <strong>{event.name}</strong>, hosted by Studio1 on {date}
+            {event.venue ? ` at ${event.venue}` : ""}.
+          </p>
+        )}
       </section>
 
-      <div className="cert-frame">
-        <Certificate data={recipient} qrSvg={qrSvg} />
+      <div className={`cert-frame${revoked ? " is-revoked" : ""}`}>
+        <Certificate cert={cert} qrSvg={qrSvg} />
       </div>
 
-      <CertificateActions name={recipient.name} id={recipient.id} url={url} />
+      {!revoked ? (
+        <>
+          <TrackView id={cert.id} />
+          <CertificateActions
+            name={cert.name}
+            id={cert.id}
+            url={url}
+            share={{
+              event: event.name,
+              venue: event.venue,
+              partner: event.partner,
+              hosts: event.hosts.map((h) => h.name),
+              credential,
+              kind: event.kind,
+            }}
+          />
+        </>
+      ) : null}
 
-      <section className="verify-grid">
-        <article className="panel">
-          <h2>About the event</h2>
-          <p className="panel-tagline">{EVENT.tagline}.</p>
-          <p>{EVENT.summary}</p>
-          <h3>Sessions</h3>
-          <ul className="chips">
-            {EVENT.sessions.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-          <h3>Hosted by</h3>
-          <ul className="hosts">
-            {EVENT.hosts.map((h) => (
-              <li key={h.name}>
-                <img className="host-photo" src={h.photo} alt={h.name} width={52} height={52} />
-                <span>
-                  <strong>{h.name}</strong>
-                  <small>{h.role}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="panel-partners">
-            <span>In partnership with</span>
-            <img src="/partners/rccacm.png" alt="RCCIIT ACM Student Chapter" className="pp-acm" />
-            <img src="/partners/rcciit.png" alt="RCCIIT" className="pp-rcciit" />
-          </div>
-        </article>
+      <section className={`verify-grid${hasAbout ? "" : " verify-grid-single"}`}>
+        {hasAbout ? (
+          <article className="panel">
+            <h2>About the event</h2>
+            {event.tagline ? <p className="panel-tagline">{event.tagline.replace(/\.?$/, ".")}</p> : null}
+            {event.summary ? <p>{event.summary}</p> : null}
+            {event.sessions.length ? (
+              <>
+                <h3>Sessions</h3>
+                <ul className="chips">
+                  {event.sessions.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {event.hosts.length ? (
+              <>
+                <h3>Hosted by</h3>
+                <ul className="hosts">
+                  {event.hosts.map((h) => (
+                    <li key={h.name}>
+                      {h.photo ? <img className="host-photo" src={h.photo} alt={h.name} width={52} height={52} /> : null}
+                      <span>
+                        <strong>{h.name}</strong>
+                        {h.role ? <small>{h.role}</small> : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {event.partners.length ? (
+              <div className="panel-partners">
+                <span>In partnership with</span>
+                {event.partners.map((p) => (
+                  <img key={p.name} src={p.logo} alt={p.name} className="pp-logo" />
+                ))}
+              </div>
+            ) : null}
+          </article>
+        ) : null}
 
         <article className="panel">
           <div className="panel-head">
             <h2>Credential details</h2>
-            <CertifiedTab />
+            {!revoked ? <CertifiedTab /> : null}
           </div>
           <dl className="details">
             {details.map(([k, v]) => (
@@ -126,15 +170,15 @@ export default async function CertificatePage({ params }: Props) {
             ))}
             <div>
               <dt>Status</dt>
-              <dd className="status-ok">Valid · verified</dd>
+              <dd className={revoked ? "status-bad" : "status-ok"}>{revoked ? "Revoked" : "Valid · verified"}</dd>
             </div>
           </dl>
         </article>
       </section>
 
       <footer className="verify-foot">
-        This page is the official record of this certificate. Scan the QR code on the certificate, or
-        open this link, to confirm it was issued by Studio1.
+        This page is the official record of this certificate. Scan the QR code on the certificate, or open this link, to confirm it was
+        issued by Studio1.
       </footer>
     </main>
   );

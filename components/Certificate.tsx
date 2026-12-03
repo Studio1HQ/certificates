@@ -1,5 +1,4 @@
-import type { Recipient } from "@/lib/recipients";
-import { EVENT } from "@/lib/event";
+import { credentialLine, credentialSubtitle, formatDate, type CertificateRecord } from "@/lib/types";
 import { LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 import { CertStrip } from "@/components/CertStrip";
 
@@ -35,12 +34,11 @@ export function CertifiedTab() {
   );
 }
 
-export function Certificate({ data, qrSvg }: { data: Recipient; qrSvg: string }) {
-  const date = data.date || EVENT.date;
-  const place = data.place || EVENT.venue;
+export function Certificate({ cert, qrSvg }: { cert: CertificateRecord; qrSvg: string }) {
+  const { event } = cert;
 
   return (
-    <article className="cert" id="certificate" aria-label={`Studio1 certificate for ${data.name}`}>
+    <article className="cert" id="certificate" aria-label={`Studio1 certificate for ${cert.name}`}>
       <CertStrip />
 
       <div className="cert-main">
@@ -56,24 +54,20 @@ export function Certificate({ data, qrSvg }: { data: Recipient; qrSvg: string })
 
         <div className="cert-block">
           <h2 className="cert-title">Certificate</h2>
-          <p className="cert-sub">Of Participation</p>
+          <p className="cert-sub">Of {credentialSubtitle(cert.role)}</p>
         </div>
         </div>
 
         <div className="cert-details">
           <p className="cert-body">This certificate is proudly presented to</p>
-          <p className="cert-name">{data.name}</p>
+          <p className="cert-name">{cert.name}</p>
 
-          <p className="cert-body cert-gap">For successfully participating in</p>
-          <p className="cert-event">{EVENT.name}</p>
-          <p className="cert-body cert-desc">
-            A campus session on AI, open-source models and what&apos;s next in tech, hosted by Studio1 in
-            partnership with the {EVENT.partner} at {place}. Your active participation and curiosity
-            contributed to the success of this event.
-          </p>
+          <p className="cert-body cert-gap">{credentialLine(cert.role, cert.award)}</p>
+          <p className="cert-event">{event.name}</p>
+          {event.description ? <p className="cert-body cert-desc">{event.description}</p> : null}
 
           <p className="cert-body cert-gap">
-            Date of issue: <strong>{date}</strong>
+            Date of issue: <strong>{formatDate(event.startsOn)}</strong>
           </p>
         </div>
       </div>
@@ -114,10 +108,13 @@ export function Certificate({ data, qrSvg }: { data: Recipient; qrSvg: string })
           aria-label="QR code linking to this certificate's verification page"
           dangerouslySetInnerHTML={{ __html: qrSvg }}
         />
-        <div className="cert-partners">
-          <img className="cert-acm" src="/partners/rccacm.png" alt="RCCIIT ACM Student Chapter" />
-          <img className="cert-rcciit" src="/partners/rcciit.png" alt="RCCIIT" />
-        </div>
+        {event.partners.length ? (
+          <div className="cert-partners">
+            {event.partners.slice(0, 3).map((p, i) => (
+              <img key={p.name} className={i === 0 ? "cert-partner cert-partner-lead" : "cert-partner"} src={p.logo} alt={p.name} />
+            ))}
+          </div>
+        ) : null}
       </aside>
     </article>
   );

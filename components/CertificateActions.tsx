@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ShareDialog } from "@/components/ShareDialog";
+import { ShareDialog, type ShareInfo } from "@/components/ShareDialog";
+import { trackAction } from "@/lib/track-client";
 
 type Format = "png" | "pdf" | "copy";
 
@@ -42,7 +43,7 @@ function save(href: string, filename: string) {
   link.click();
 }
 
-export function CertificateActions({ name, id, url }: { name: string; id: string; url: string }) {
+export function CertificateActions({ name, id, url, share }: { name: string; id: string; url: string; share: ShareInfo }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Format | null>(null);
   const [imageCopied, setImageCopied] = useState(false);
@@ -71,6 +72,7 @@ export function CertificateActions({ name, id, url }: { name: string; id: string
     setBusy(format);
     setError("");
     try {
+      trackAction(id, format === "png" ? "download_png" : "download_pdf");
       if (format === "png") {
         save(await capture(PRINT_WIDTH), `${base}.png`);
       } else {
@@ -103,6 +105,7 @@ export function CertificateActions({ name, id, url }: { name: string; id: string
         // Browsers that don't accept a promise get the finished image instead.
         await navigator.clipboard.write([new ClipboardItem({ "image/png": await blob })]);
       }
+      trackAction(id, "copy_image");
       setImageCopied(true);
       setTimeout(() => setImageCopied(false), 2200);
     } catch (err) {
@@ -180,6 +183,8 @@ export function CertificateActions({ name, id, url }: { name: string; id: string
         open={sharing}
         onClose={() => setSharing(false)}
         url={url}
+        id={id}
+        info={share}
       />
 
       {error ? <p className="actions-error" role="alert">{error}</p> : null}

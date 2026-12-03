@@ -1,0 +1,354 @@
+"use server";
+
+import crypto from "node:crypto";
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ADMIN_COOKIE, ADMIN_MAX_AGE, adminToken, safeEqual } from "@/lib/admin-auth";
+import { requireAdmin } from "@/lib/admin-session";
+import { db } from "@/lib/db";
+import { getEvent, issueCertificates } from "@/lib/data";
+import { emailConfigured, sendCertificateEmails, type Recipient } from "@/lib/email";
+import { readUpload, tidyName } from "@/lib/import";
+import { getOrigin } from "@/lib/site";
+import { EVENT_KINDS, ROLES, type Role } from "@/lib/types";
+
+export type FormState = { ok?: string; error?: string } | null;
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/* ---------- Sign in ---------- */
+
+export async function login(_: FormState, form: FormData): Promise<FormState> {
+  const expected = process.env.ADMIN_PASSWORD;
+  const token = await adminToken();
+  if (!expected || !token) return { error: "Sign-in isn't set up. Add ADMIN_PASSWORD and ADMIN_SECRET." };
+  if (!safeEqual(str(form, "password"), expected)) return { error: "That password isn't right." };
+  (await cookies()).set(ADMIN_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: ADMIN_MAX_AGE,
+  });
+  redirect("/organiser");
+}
+
+export async function logout() {
+  (await cookies()).delete(ADMIN_COOKIE);
+  redirect("/organiser/login");
+}
+
+/* ---------- Events ---------- */
+
+function slugify(s: string) {
+  return s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/[\s_-]+/g, "-")
+    .slice(0, 80);
+}
+
+const lines = (s: string) =>
+  s
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+export async function saveEvent(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const id = Number(form.get("id")) || null;
+  const name = str(form, "name");
+  const startsOn = str(form, "starts_on");
+  const kind = str(form, "kind");
+  if (!name) return { error: "Give the event a name." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return { error: "Pick the event date." };
+  if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { error: "Pick an event type." };
+
+  const slug = slugify(str(form, "slug") || `${name} ${startsOn.slice(0, 4)}`);
+  const hosts = lines(str(form, "hosts")).map((l) => {
+    const [n = "", role = "", photo = ""] = l.split("|").map((x) => x.trim());
+    return { name: n, role, photo };
+  });
+  const partners = lines(str(form, "partners")).map((l) => {
+    const [n = "", logo = ""] = l.split("|").map((x) => x.trim());
+    return { name: n, logo };
+  });
+  const values = [
+    slug,
+    name,
+    kind,
+    startsOn,
+    str(form, "venue"),
+    str(form, "partner"),
+    str(form, "tagline"),
+    str(form, "summary"),
+    str(form, "description"),
+    JSON.stringify(hosts.filter((h) => h.name)),
+    JSON.stringify(lines(str(form, "sessions"))),
+    JSON.stringify(partners.filter((p) => p.name)),
+    str(form, "luma_event_id") || null,
+    str(form, "eligibility") === "registered" ? "registered" : "checked_in",
+    form.get("published") === "on",
+    str(form, "email_subject"),
+    str(form, "email_message"),
+  ];
+
+  let savedId = id;
+  try {
+    if (id) {
+      await db().query(
+        `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
+           description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
+           eligibility=$14, published=$15, email_subject=$16, email_message=$17, updated_at=now()
+         where id=$18`,
+        [...values, id],
+      );
+    } else {
+      const rows = await db().query(
+        `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
+           partners, luma_event_id, eligibility, published, email_subject, email_message)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17) returning id`,
+        values,
+      );
+      savedId = rows[0].id;
+    }
+  } catch (err) {
+    if (String(err).includes("events_slug_key")) return { error: "Another event already uses that URL name. Change the slug." };
+    throw err;
+  }
+  revalidatePath("/organiser", "layout");
+  redirect(`/organiser/events/${savedId}`);
+}
+
+export async function setPublished(eventId: number, published: boolean) {
+  await requireAdmin();
+  await db().query(`update events set published=$2, updated_at=now() where id=$1`, [eventId, published]);
+  revalidatePath("/organiser", "layout");
+}
+
+export async function deleteEvent(eventId: number) {
+  await requireAdmin();
+  const rows = await db().query(
+    `select count(*)::int as n from certificates c join participants p on p.id=c.participant_id where p.event_id=$1`,
+    [eventId],
+  );
+  if (rows[0].n > 0) return;
+  await db().query(`delete from events where id=$1`, [eventId]);
+  revalidatePath("/organiser", "layout");
+  redirect("/organiser");
+}
+
+/* ---------- Participants ---------- */
+
+export async function importParticipants(eventId: number, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV or Excel file." };
+  if (!/\.(csv|xlsx)$/i.test(file.name)) return { error: "Upload a .csv or .xlsx file." };
+
+  let parsed;
+  try {
+    parsed = await readUpload(file);
+  } catch {
+    return { error: "That file couldn't be read. Export it again as CSV or .xlsx." };
+  }
+  if (!parsed.rows.length) return { error: "No rows with a name and a valid email were found." };
+
+  const r = parsed.rows;
+  const source = parsed.format === "luma" ? "csv" : "csv";
+  const rows = await db().query(
+    `insert into participants (event_id, email, name, checked_in, approval_status, luma_guest_id, role, award, source)
+     select $1, t.email, t.name, t.checked_in, t.approval_status, t.luma_guest_id, coalesce(t.role, 'participant'), t.award, $10
+       from unnest($2::text[], $3::text[], $4::bool[], $5::text[], $6::text[], $7::text[], $8::text[])
+         as t(email, name, checked_in, approval_status, luma_guest_id, role, award)
+     on conflict (event_id, email) do update set
+       name = excluded.name,
+       checked_in = participants.checked_in or excluded.checked_in,
+       approval_status = coalesce(excluded.approval_status, participants.approval_status),
+       luma_guest_id = coalesce(excluded.luma_guest_id, participants.luma_guest_id),
+       role = case when $9 then excluded.role else participants.role end,
+       award = coalesce(excluded.award, participants.award),
+       updated_at = now()
+     returning (xmax = 0) as inserted`,
+    [
+      eventId,
+      r.map((x) => x.email),
+      r.map((x) => x.name),
+      r.map((x) => x.checkedIn),
+      r.map((x) => x.approvalStatus),
+      r.map((x) => x.lumaGuestId),
+      r.map((x) => x.role),
+      r.map((x) => x.award),
+      r.some((x) => x.role),
+      source,
+    ],
+  );
+  const added = rows.filter((x) => x.inserted).length;
+  revalidatePath(`/organiser/events/${eventId}`);
+  const checked = r.filter((x) => x.checkedIn).length;
+  return {
+    ok: `Imported ${r.length} ${r.length === 1 ? "person" : "people"}: ${added} new, ${r.length - added} updated, ${checked} checked in.${
+      parsed.skipped ? ` Skipped ${parsed.skipped} ${parsed.skipped === 1 ? "row" : "rows"} without a name or valid email.` : ""
+    }`,
+  };
+}
+
+export async function addParticipant(eventId: number, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const email = str(form, "email").toLowerCase();
+  const name = tidyName(str(form, "name"));
+  const role = str(form, "role") as Role;
+  if (!EMAIL.test(email)) return { error: "Enter a valid email." };
+  if (!name) return { error: "Enter their name." };
+  if (!ROLES.includes(role)) return { error: "Pick a role." };
+  try {
+    await db().query(
+      `insert into participants (event_id, email, name, role, award, checked_in, source) values ($1,$2,$3,$4,$5,true,'manual')`,
+      [eventId, email, name, role, str(form, "award") || null],
+    );
+  } catch (err) {
+    if (String(err).includes("participants_event_id_email_key")) return { error: "That email is already on this event." };
+    throw err;
+  }
+  revalidatePath(`/organiser/events/${eventId}`);
+  return { ok: `Added ${name}.` };
+}
+
+export async function updateParticipant(id: number, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const email = str(form, "email").toLowerCase();
+  const name = str(form, "name").replace(/\s+/g, " ");
+  const role = str(form, "role") as Role;
+  if (!EMAIL.test(email)) return { error: "Enter a valid email." };
+  if (!name) return { error: "Enter their name." };
+  if (!ROLES.includes(role)) return { error: "Pick a role." };
+  try {
+    const rows = await db().query(
+      `update participants set email=$2, name=$3, role=$4, award=$5, checked_in=$6, updated_at=now() where id=$1 returning event_id`,
+      [id, email, name, role, str(form, "award") || null, form.get("checked_in") === "on"],
+    );
+    // The printed name follows the participant's name.
+    await db().query(`update certificates set name=$2 where participant_id=$1`, [id, name]);
+    revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  } catch (err) {
+    if (String(err).includes("participants_event_id_email_key")) return { error: "Another person on this event has that email." };
+    throw err;
+  }
+  revalidatePath(`/organiser/participants/${id}`);
+  return { ok: "Saved." };
+}
+
+export async function setRole(id: number, role: Role) {
+  await requireAdmin();
+  if (!ROLES.includes(role)) return;
+  const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
+  revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+}
+
+export async function setCheckedIn(id: number, checkedIn: boolean) {
+  await requireAdmin();
+  const rows = await db().query(`update participants set checked_in=$2, updated_at=now() where id=$1 returning event_id`, [id, checkedIn]);
+  revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+}
+
+export async function deleteParticipant(id: number) {
+  await requireAdmin();
+  const rows = await db().query(`delete from participants where id=$1 returning event_id`, [id]);
+  revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  redirect(`/organiser/events/${rows[0]?.event_id}`);
+}
+
+/* ---------- Certificates ---------- */
+
+export async function issueAll(eventId: number): Promise<FormState> {
+  await requireAdmin();
+  const n = await issueCertificates(eventId);
+  revalidatePath("/organiser", "layout");
+  return { ok: n ? `Generated ${n} ${n === 1 ? "certificate" : "certificates"}.` : "Everyone eligible already has a certificate." };
+}
+
+export async function issueOne(participantId: number) {
+  await requireAdmin();
+  const rows = await db().query(`select event_id from participants where id=$1`, [participantId]);
+  if (rows[0]) await issueCertificates(rows[0].event_id, participantId);
+  revalidatePath("/organiser", "layout");
+}
+
+export async function setRevoked(certificateId: string, revoked: boolean) {
+  await requireAdmin();
+  await db().query(`update certificates set revoked_at = case when $2 then now() else null end where id=$1`, [certificateId, revoked]);
+  revalidatePath("/organiser", "layout");
+}
+
+/* ---------- Email ---------- */
+
+async function recipients(eventId: number, onlyUnsent: boolean, certificateId?: string): Promise<Recipient[]> {
+  // Give every certificate an open-tracking token first.
+  await db().query(
+    `update certificates c set email_token = encode(gen_random_bytes(18), 'hex')
+       from participants p where p.id = c.participant_id and p.event_id = $1 and c.email_token is null`,
+    [eventId],
+  ).catch(async () => {
+    // pgcrypto may be missing: fall back to tokens made here.
+    const rows = await db().query(
+      `select c.id from certificates c join participants p on p.id=c.participant_id where p.event_id=$1 and c.email_token is null`,
+      [eventId],
+    );
+    for (const r of rows) await db().query(`update certificates set email_token=$2 where id=$1`, [r.id, crypto.randomBytes(18).toString("hex")]);
+  });
+  const rows = await db().query(
+    `select c.id, c.name, c.email_token, p.email, p.role
+       from certificates c join participants p on p.id = c.participant_id
+      where p.event_id = $1 and c.revoked_at is null
+        and ($2::bool = false or c.emailed_at is null or c.email_status = 'failed')
+        and ($3::text is null or c.id = $3)
+      order by c.id`,
+    [eventId, onlyUnsent, certificateId ?? null],
+  );
+  return rows.map((r) => ({ certificateId: r.id, name: r.name, email: r.email, role: r.role, token: r.email_token }));
+}
+
+async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
+  if (!emailConfigured()) return { error: "Email isn't set up yet. Add RESEND_API_KEY and EMAIL_FROM." };
+  const event = await getEvent(eventId);
+  if (!event) return { error: "Event not found." };
+  if (!list.length) return { ok: "Everyone has already been emailed." };
+  const results = await sendCertificateEmails(event, list, await getOrigin());
+  for (const r of results) {
+    await db().query(
+      `update certificates set emailed_at=now(), email_status=$2, email_error=$3 where id=$1`,
+      [r.certificateId, r.ok ? "sent" : "failed", r.error ?? null],
+    );
+  }
+  revalidatePath("/organiser", "layout");
+  const sent = results.filter((r) => r.ok).length;
+  const failed = results.length - sent;
+  return failed ? { error: `Sent ${sent}, ${failed} failed. ${results.find((r) => !r.ok)?.error ?? ""}` } : { ok: `Emailed ${sent} ${sent === 1 ? "person" : "people"}.` };
+}
+
+export async function emailPending(eventId: number): Promise<FormState> {
+  await requireAdmin();
+  return deliver(eventId, await recipients(eventId, true));
+}
+
+export async function emailOne(eventId: number, certificateId: string): Promise<FormState> {
+  await requireAdmin();
+  return deliver(eventId, await recipients(eventId, false, certificateId));
+}
+
+// Sends the first certificate's email to the organiser's own address, without marking anything sent.
+export async function emailTest(eventId: number, _: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  if (!emailConfigured()) return { error: "Email isn't set up yet. Add RESEND_API_KEY and EMAIL_FROM." };
+  const to = str(form, "to").toLowerCase();
+  if (!EMAIL.test(to)) return { error: "Enter the email to send the test to." };
+  const event = await getEvent(eventId);
+  const sample = (await recipients(eventId, false))[0];
+  if (!event || !sample) return { error: "Generate at least one certificate first." };
+  const [res] = await sendCertificateEmails(event, [{ ...sample, email: to }], await getOrigin());
+  return res.ok ? { ok: `Test sent to ${to}.` } : { error: res.error ?? "The test didn't send." };
+}
