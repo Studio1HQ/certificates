@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { Brand } from "@/components/Brand";
+import { SecretLogo } from "@/components/SecretLogo";
 import { Certificate, CertifiedTab, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
 import { TrackView } from "@/components/TrackView";
@@ -64,9 +65,9 @@ export default async function CertificatePage({ params }: Props) {
   return (
     <main className="verify">
       <nav className="verify-nav">
-        <Link href="/" aria-label="Studio1 Certification home">
+        <SecretLogo href="/" className="verify-brand">
           <Brand label="Studio1 Certification" />
-        </Link>
+        </SecretLogo>
         <Link href="/" className="verify-nav-link">
           Find another certificate
         </Link>
