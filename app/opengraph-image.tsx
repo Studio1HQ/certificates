@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { BRAND_ORANGE, LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 
-export const alt = "Studio1 Certification";
+export const alt = "Studio1 Certification · Verified certificates for Studio1 events";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -31,7 +31,7 @@ export default function OpenGraphImage() {
           </div>
         </div>
         <div style={{ marginTop: 36, fontSize: 32, color: "#5e5a55" }}>
-          Generate and download your official Studio1 certificate
+          Verified certificates for Studio1 events
         </div>
       </div>
     ),

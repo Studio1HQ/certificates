@@ -22,7 +22,7 @@ export default async function OrganiserLayout({ children }: { children: React.Re
           </Link>
           <nav className="o-top-nav">
             <Link href="/organiser">Events</Link>
-            <Link href="/" target="_blank">
+            <Link href="/" target="_blank" className="o-nav-site">
               View site
             </Link>
             <form action={logout}>

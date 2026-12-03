@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { credentialName, formatDate, type Role } from "@/lib/types";
 
 type Found = { id: string; event: string; date: string; role: Role };
+type Problem = { code: "invalid" | "not_found" | "unavailable"; email: string; message: string };
 
 export function Issuer() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [found, setFound] = useState<Found[]>([]);
 
   async function onSubmit(event: React.FormEvent) {
@@ -19,7 +20,7 @@ export function Issuer() {
     const value = email.trim();
     if (!value) return;
     setBusy(true);
-    setMessage("");
+    setProblem(null);
     setFound([]);
     try {
       const response = await fetch("/api/certificate", {
@@ -27,44 +28,72 @@ export function Issuer() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: value }),
       });
-      const data = (await response.json()) as { ok: boolean; error?: string; certificates?: Found[] };
-      const list = data.certificates ?? [];
-      if (!response.ok || !data.ok || !list.length) {
-        setMessage(data.error || "No certificate is on file for that email.");
-        setBusy(false);
-        return;
+      const data = (await response.json().catch(() => null)) as
+        | { ok: true; certificates: Found[] }
+        | { ok: false; code: Problem["code"]; error: string }
+        | null;
+
+      if (data?.ok && data.certificates.length) {
+        if (data.certificates.length === 1) {
+          router.push(`/certificate/${encodeURIComponent(data.certificates[0].id)}`);
+          return;
+        }
+        setFound(data.certificates);
+      } else if (data && !data.ok) {
+        setProblem({ code: data.code, email: value, message: data.error });
+      } else {
+        setProblem({ code: "unavailable", email: value, message: "Certificate lookup is temporarily unavailable. Please try again in a few minutes." });
       }
-      if (list.length === 1) {
-        router.push(`/certificate/${encodeURIComponent(list[0].id)}`);
-        return;
-      }
-      setFound(list);
-      setBusy(false);
     } catch {
-      setMessage("Something went wrong. Please try again.");
-      setBusy(false);
+      setProblem({ code: "unavailable", email: value, message: "We couldn't reach the server. Check your connection and try again." });
     }
+    setBusy(false);
   }
 
   return (
     <>
-      <form className="lookup" onSubmit={onSubmit}>
+      <form className="lookup" onSubmit={onSubmit} noValidate>
         <input
           id="email"
           name="email"
           type="email"
+          inputMode="email"
           autoComplete="email"
           aria-label="Email"
+          aria-invalid={problem?.code === "invalid" || undefined}
+          aria-describedby={problem ? "lookup-status" : undefined}
           placeholder="Paste your email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            if (problem) setProblem(null);
+          }}
           required
         />
-        <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Opening certificate…" : "Generate certificate"}
+        <button type="submit" className="btn-primary" disabled={busy || !email.trim()}>
+          {busy ? "Finding your certificate…" : "Generate certificate"}
         </button>
       </form>
-      {message ? <p className="notice">{message}</p> : null}
+
+      {problem ? (
+        problem.code === "not_found" ? (
+          <div className="lookup-card" id="lookup-status" role="status">
+            <strong>No certificate found</strong>
+            <p>
+              We couldn&apos;t find a certificate for <span className="lookup-email">{problem.email}</span>.
+            </p>
+            <ul>
+              <li>Use the email you registered with on Luma.</li>
+              <li>Certificates appear once the organisers publish them after the event.</li>
+            </ul>
+          </div>
+        ) : (
+          <p className={`notice${problem.code === "invalid" ? " notice-error" : ""}`} id="lookup-status" role="alert">
+            {problem.message}
+          </p>
+        )
+      ) : null}
+
       {found.length ? (
         <div className="found">
           <p>You have {found.length} certificates</p>

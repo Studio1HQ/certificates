@@ -15,7 +15,9 @@ import { getActivity, getEventSummary, listParticipants } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
 import { formatDate, KIND_LABELS, ROLE_LABELS, ROLES, type Role } from "@/lib/types";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; page?: string }> };
+
+const PER_PAGE = 100;
 
 export async function generateMetadata({ params }: Props) {
   const event = await getEventSummary(Number((await params).id));
@@ -24,9 +26,18 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function EventPage({ params, searchParams }: Props) {
   const id = Number((await params).id);
-  const q = (await searchParams).q ?? "";
-  const [event, list, activity] = await Promise.all([getEventSummary(id), listParticipants(id, q), getActivity({ eventId: id })]);
+  const sp = await searchParams;
+  const q = sp.q ?? "";
+  const page = Math.max(1, Number(sp.page) || 1);
+  if (!Number.isInteger(id)) notFound();
+  const [event, list, activity] = await Promise.all([
+    getEventSummary(id),
+    listParticipants(id, q, PER_PAGE, (page - 1) * PER_PAGE),
+    getActivity({ eventId: id }),
+  ]);
   if (!event) notFound();
+  const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
+  const pageHref = (n: number) => `?${new URLSearchParams({ ...(q ? { q } : {}), ...(n > 1 ? { page: String(n) } : {}) })}`;
 
   const due = event.eligible - event.issued;
   const unsent = event.issued - activity.emailed;
@@ -239,10 +250,25 @@ export default async function EventPage({ params, searchParams }: Props) {
             </table>
           </div>
         )}
-        {list.total > list.rows.length ? (
-          <p className="o-note o-pad">
-            Showing {list.rows.length} of {list.total}. Search to find someone.
-          </p>
+        {pages > 1 ? (
+          <nav className="o-pager" aria-label="Attendee pages">
+            <span>
+              {((page - 1) * PER_PAGE + 1).toLocaleString("en-IN")}–{Math.min(page * PER_PAGE, list.total).toLocaleString("en-IN")} of{" "}
+              {list.total.toLocaleString("en-IN")}
+            </span>
+            <div>
+              {page > 1 ? (
+                <Link className="o-btn" href={pageHref(page - 1)}>
+                  Previous
+                </Link>
+              ) : null}
+              {page < pages ? (
+                <Link className="o-btn" href={pageHref(page + 1)}>
+                  Next
+                </Link>
+              ) : null}
+            </div>
+          </nav>
         ) : null}
       </section>
     </>

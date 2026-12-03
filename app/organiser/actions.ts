@@ -1,6 +1,5 @@
 "use server";
 
-import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -289,17 +288,10 @@ export async function setRevoked(certificateId: string, revoked: boolean) {
 async function recipients(eventId: number, onlyUnsent: boolean, certificateId?: string): Promise<Recipient[]> {
   // Give every certificate an open-tracking token first.
   await db().query(
-    `update certificates c set email_token = encode(gen_random_bytes(18), 'hex')
+    `update certificates c set email_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
        from participants p where p.id = c.participant_id and p.event_id = $1 and c.email_token is null`,
     [eventId],
-  ).catch(async () => {
-    // pgcrypto may be missing: fall back to tokens made here.
-    const rows = await db().query(
-      `select c.id from certificates c join participants p on p.id=c.participant_id where p.event_id=$1 and c.email_token is null`,
-      [eventId],
-    );
-    for (const r of rows) await db().query(`update certificates set email_token=$2 where id=$1`, [r.id, crypto.randomBytes(18).toString("hex")]);
-  });
+  );
   const rows = await db().query(
     `select c.id, c.name, c.email_token, p.email, p.role
        from certificates c join participants p on p.id = c.participant_id
@@ -318,12 +310,13 @@ async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
   if (!event) return { error: "Event not found." };
   if (!list.length) return { ok: "Everyone has already been emailed." };
   const results = await sendCertificateEmails(event, list, await getOrigin());
-  for (const r of results) {
-    await db().query(
-      `update certificates set emailed_at=now(), email_status=$2, email_error=$3 where id=$1`,
-      [r.certificateId, r.ok ? "sent" : "failed", r.error ?? null],
-    );
-  }
+  // One statement for the whole batch, however many people were emailed.
+  await db().query(
+    `update certificates c set emailed_at = now(), email_status = t.status, email_error = t.error
+       from unnest($1::text[], $2::text[], $3::text[]) as t(id, status, error)
+      where c.id = t.id`,
+    [results.map((r) => r.certificateId), results.map((r) => (r.ok ? "sent" : "failed")), results.map((r) => r.error ?? null)],
+  );
   revalidatePath("/organiser", "layout");
   const sent = results.filter((r) => r.ok).length;
   const failed = results.length - sent;

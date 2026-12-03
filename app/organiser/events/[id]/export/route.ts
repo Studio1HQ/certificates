@@ -11,7 +11,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const id = Number((await params).id);
   const event = await getEvent(id);
   if (!event) return new Response("Not found", { status: 404 });
-  const { rows } = await listParticipants(id, "", 100000);
+  const { rows } = await listParticipants(id, "", 1000000);
   const origin = await getOrigin();
 
   const header = ["Name", "Email", "Role", "Award", "Checked in", "Credential", "Certificate ID", "Certificate URL", "Status", "Email"];

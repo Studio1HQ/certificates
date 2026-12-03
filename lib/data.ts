@@ -146,6 +146,7 @@ export async function listEvents(): Promise<EventSummary[]> {
 }
 
 export async function getEventSummary(id: number): Promise<EventSummary | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
   const all = await listEvents();
   return all.find((e) => e.id === id) ?? null;
 }
@@ -200,15 +201,16 @@ const PARTICIPANT_SELECT = `
     join events e on e.id = p.event_id
     left join certificates c on c.participant_id = p.id`;
 
-export async function listParticipants(eventId: number, search = "", limit = 500) {
-  const q = `%${search.trim().toLowerCase()}%`;
+// Search matches name or email. Escapes LIKE wildcards so "%" and "_" are taken literally.
+export async function listParticipants(eventId: number, search = "", limit = 100, offset = 0) {
+  const q = `%${search.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const [rows, count] = await Promise.all([
     db().query(
       `${PARTICIPANT_SELECT}
         where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2)
-        order by (p.role = 'participant'), p.name
-        limit $3`,
-      [eventId, q, limit],
+        order by (p.role = 'participant'), p.name, p.id
+        limit $3 offset $4`,
+      [eventId, q, limit, offset],
     ),
     db().query(
       `select count(*)::int as n from participants p where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2)`,
@@ -219,11 +221,13 @@ export async function listParticipants(eventId: number, search = "", limit = 500
 }
 
 export async function getParticipant(id: number): Promise<ParticipantRow | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
   const rows = await db().query(`${PARTICIPANT_SELECT} where p.id = $1`, [id]);
   return rows[0] ? toParticipant(rows[0]) : null;
 }
 
 export async function getEvent(id: number): Promise<EventRecord | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
   const rows = await db().query(`select ${EVENT_COLUMNS} from events e where e.id = $1`, [id]);
   return rows[0] ? toEvent(rows[0]) : null;
 }

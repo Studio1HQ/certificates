@@ -10,23 +10,37 @@ const script = Cedarville_Cursive({ subsets: ["latin"], weight: "400", variable:
 // Set NEXT_PUBLIC_SITE_URL to the live domain so share previews use absolute URLs.
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-const title = "Studio1 Certification";
-const description = "Generate and download your official Studio1 certificate using your registered email.";
+const title = "Studio1 Certification · Verified certificates for Studio1 events";
+const description =
+  "Studio1 Certification is the official certification platform of Studio1. Find, download and share your verified certificate for Studio1 hackathons, workshops and campus sessions, and verify any Studio1 credential instantly.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: title, template: "%s · Studio1 Certification" },
   description,
-  applicationName: title,
+  applicationName: "Studio1 Certification",
   authors: [{ name: "Studio1" }],
   creator: "Studio1",
   publisher: "Studio1",
-  keywords: ["Studio1", "certificate", "certification", "event certificate", "participation certificate"],
+  category: "education",
+  keywords: [
+    "Studio1",
+    "Studio1 Certification",
+    "Studio1 certificate",
+    "Studio1 platform",
+    "certification platform",
+    "verified certificates",
+    "digital credentials",
+    "certificate verification",
+    "hackathon certificate",
+    "event certificate",
+    "participation certificate",
+  ],
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "/",
-    siteName: "Studio1",
+    siteName: "Studio1 Certification",
     title,
     description,
     locale: "en_US",
@@ -36,7 +50,11 @@ export const metadata: Metadata = {
     title,
     description,
   },
-  robots: { index: true, follow: true },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+  },
   formatDetection: { email: false, telephone: false, address: false },
 };
 
