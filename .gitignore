@@ -1,0 +1,24 @@
+# Dependencies
+node_modules
+
+# Next.js build output
+/.next/
+/.next-preview/
+/out/
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs
+*.log
+
+# Environment
+.env*
+!.env.example
+
+# Recipient records contain attendees' email addresses
+/data/recipients.json
+
+# OS
+.DS_Store
+Thumbs.db
