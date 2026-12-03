@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import type { CertificateRecord, DesignInfo, EventRecord, Role } from "@/lib/types";
@@ -177,6 +178,7 @@ export type ParticipantRow = {
   certificateId: string | null;
   certificateName: string | null;
   revoked: boolean;
+  avatarHash: string;
   emailStatus: "sent" | "failed" | null;
   emailError: string | null;
   emailedAt: string | null;
@@ -198,6 +200,7 @@ function toParticipant(r: Row): ParticipantRow {
     certificateId: r.certificate_id,
     certificateName: r.certificate_name,
     revoked: Boolean(r.revoked_at),
+    avatarHash: createHash("sha256").update(String(r.email).trim().toLowerCase()).digest("hex"),
     emailStatus: r.email_status,
     emailError: r.email_error,
     emailedAt: r.emailed_at ? new Date(r.emailed_at).toISOString() : null,

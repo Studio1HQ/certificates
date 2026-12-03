@@ -29,11 +29,30 @@ function tone(name: string) {
   return PALETTE[h % PALETTE.length];
 }
 
-export function Avatar({ name, size = 34 }: { name: string; size?: number }) {
+// Initials in a soft colour; with a Gravatar hash, the person's Gravatar photo when they have one.
+export function Avatar({ name, size = 34, hash }: { name: string; size?: number; hash?: string }) {
   const [bg, fg] = tone(name);
+  const [photo, setPhoto] = useState<"loading" | "ok" | "none">(hash ? "loading" : "none");
   return (
-    <span className="o-avatar-i" style={{ width: size, height: size, background: bg, color: fg, fontSize: size * 0.36 }} aria-hidden="true">
-      {initials(name)}
+    <span
+      className="o-avatar-i"
+      style={{ width: size, height: size, fontSize: size * 0.36, ["--av-bg" as string]: bg, ["--av-fg" as string]: fg }}
+      aria-hidden="true"
+    >
+      {photo !== "ok" ? initials(name) : null}
+      {hash && photo !== "none" ? (
+        <img
+          src={`https://gravatar.com/avatar/${hash}?s=${size * 2}&d=404`}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className={photo === "ok" ? "is-ready" : ""}
+          onLoad={() => setPhoto("ok")}
+          onError={() => setPhoto("none")}
+        />
+      ) : null}
     </span>
   );
 }
@@ -61,7 +80,18 @@ function Mail({ p }: { p: ParticipantRow }) {
         Failed
       </span>
     );
-  return <span className="o-muted">—</span>;
+  return null;
+}
+
+function EditLink({ p }: { p: ParticipantRow }) {
+  return (
+    <Link href={`/organiser/participants/${p.id}`} className="o-row-edit" aria-label={`Edit ${p.name}`} title="Edit">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4" />
+      </svg>
+      <span>Edit</span>
+    </Link>
+  );
 }
 
 const VIEW_KEY = "s1-attendee-view";
@@ -116,7 +146,7 @@ export function AttendeeTable({ rows }: { rows: ParticipantRow[] }) {
                 <tr key={p.id}>
                   <td>
                     <Link href={`/organiser/participants/${p.id}`} className="o-person">
-                      <Avatar name={p.name} />
+                      <Avatar name={p.name} hash={p.avatarHash} />
                       <span>
                         <strong>{p.name}</strong>
                         <small>{p.email}</small>
@@ -139,7 +169,10 @@ export function AttendeeTable({ rows }: { rows: ParticipantRow[] }) {
                     <Mail p={p} />
                   </td>
                   <td className="o-col-actions">
-                    <DeleteRowButton action={() => removeParticipant(p.id)} name={p.name} />
+                    <span className="o-row-actions">
+                      <EditLink p={p} />
+                      <DeleteRowButton action={() => removeParticipant(p.id)} name={p.name} />
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -151,40 +184,27 @@ export function AttendeeTable({ rows }: { rows: ParticipantRow[] }) {
           {rows.map((p) => (
             <li key={p.id} className="o-pcard">
               <div className="o-pcard-top">
-                <Avatar name={p.name} size={40} />
+                <Avatar name={p.name} size={42} hash={p.avatarHash} />
                 <Link href={`/organiser/participants/${p.id}`} className="o-pcard-name">
                   <strong>{p.name}</strong>
                   <small>{p.email}</small>
                 </Link>
-                <DeleteRowButton action={() => removeParticipant(p.id)} name={p.name} />
+                <span className="o-row-actions">
+                  <EditLink p={p} />
+                  <DeleteRowButton action={() => removeParticipant(p.id)} name={p.name} />
+                </span>
               </div>
-              <dl className="o-pcard-meta">
-                <div>
-                  <dt>Role</dt>
-                  <dd>{ROLE_LABELS[p.role]}</dd>
-                </div>
-                <div>
-                  <dt>Attendance</dt>
-                  <dd>
-                    <span className="o-attend">
-                      <CheckToggle value={p.checkedIn} label={`${p.name} attended`} onChange={(v) => setCheckedIn(p.id, v)} />
-                      <Status p={p} />
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Certificate</dt>
-                  <dd>
-                    <Cert p={p} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>Email</dt>
-                  <dd>
-                    <Mail p={p} />
-                  </dd>
-                </div>
-              </dl>
+              <div className="o-pcard-chips">
+                <span className="o-chip o-chip-role">{ROLE_LABELS[p.role]}</span>
+                <Cert p={p} />
+              </div>
+              <div className="o-pcard-foot">
+                <span className="o-attend">
+                  <CheckToggle value={p.checkedIn} label={`${p.name} attended`} onChange={(v) => setCheckedIn(p.id, v)} />
+                  <Status p={p} />
+                </span>
+                <Mail p={p} />
+              </div>
             </li>
           ))}
         </ul>

@@ -13,7 +13,6 @@ const Icon = ({ d }: { d: React.ReactNode }) => (
 
 // The same header on every event page: where you are, what the event is, and its actions.
 export function EventHeader({ event, tail }: { event: EventSummary; tail?: string }) {
-  const n = (v: number) => v.toLocaleString("en-IN");
   return (
     <header className="o-ehead">
       <Crumbs items={eventCrumbs(event, tail ? { label: tail } : undefined)} />
@@ -54,9 +53,6 @@ export function EventHeader({ event, tail }: { event: EventSummary; tail?: strin
               </li>
             ) : null}
           </ul>
-          <p className="o-ehead-sum">
-            {n(event.participants)} registered · {n(event.checkedIn)} attended · {n(event.issued)} certificates issued
-          </p>
         </div>
 
         <div className="o-ehead-actions">
@@ -68,7 +64,14 @@ export function EventHeader({ event, tail }: { event: EventSummary; tail?: strin
             action={setPublished.bind(null, event.id, !event.published)}
             className={event.published ? "o-btn" : "o-btn o-btn-dark"}
             pending={event.published ? "Taking offline…" : "Going live…"}
-            confirm={event.published ? "Take this event offline? Attendees won't be able to find their certificates." : undefined}
+            confirmTitle={event.published ? "Take this event offline?" : "Make this event live?"}
+            confirm={
+              event.published
+                ? "Attendees won't be able to find their certificates until you make it live again. Certificate links already shared keep working."
+                : "Attendees will be able to find their certificates on the site with their email."
+            }
+            confirmLabel={event.published ? "Take offline" : "Go live"}
+            danger={event.published}
           >
             {event.published ? "Take offline" : "Go live"}
           </ActionButton>

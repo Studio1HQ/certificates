@@ -86,7 +86,6 @@ function Step({
         <span className={`o-wf-state${done ? " is-done" : ""}`}>{done ? "Done" : "To do"}</span>
       </div>
       <p className="o-wf-hint">{hint}</p>
-      <p className="o-wf-detail">{detail}</p>
       {action ? <div className="o-wf-action">{action}</div> : null}
     </li>
   );
@@ -202,7 +201,7 @@ export function EventWorkflow(p: Props) {
           index={4}
           done={p.issued > 0 && unsent === 0}
           title="Email"
-          hint="Sends each person a link to their certificate."
+          hint={p.mailReady ? "Sends each person a link to their certificate." : "Email isn't set up yet. Attendees can still find theirs on the site."}
           detail={!p.mailReady ? "Email isn't set up yet" : unsent ? `${plural(unsent, "person", "people")} not emailed yet` : p.emailed ? "Everyone has their link" : "Send each person their link"}
           action={
             <button type="button" className="o-btn o-btn-sm" onClick={() => setModal("email")} disabled={!p.issued}>

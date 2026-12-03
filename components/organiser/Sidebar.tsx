@@ -280,7 +280,6 @@ export function Sidebar({ events, logout }: { events: NavEvent[]; logout: () => 
               <Mark />
               <span>Studio1 <em>Certification</em></span>
             </Link>
-            <span className="o-sb-sub">Organiser workspace</span>
           </div>
           <div className="o-sb-top-actions">
             <ThemeToggle className="o-sb-theme" />

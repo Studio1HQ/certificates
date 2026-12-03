@@ -31,12 +31,12 @@ export function ParticipantForm({ p }: { p: ParticipantRow }) {
           <span>Award</span>
           <input className="o-input" name="award" defaultValue={p.award ?? ""} placeholder="e.g. 1st Place" />
         </label>
-        <label className="o-check o-span-2">
-          <input type="checkbox" name="checked_in" defaultChecked={p.checkedIn} />
+        <label className="o-toggle-row o-span-2">
           <span>
-            <strong>Checked in</strong>
-            <small>Attended the event.</small>
+            <strong>Attended the event</strong>
+            <small>Counts toward footfall and makes them eligible for a certificate.</small>
           </span>
+          <input type="checkbox" role="switch" className="o-switch-input" name="checked_in" defaultChecked={p.checkedIn} />
         </label>
       </div>
       <div className="o-form-foot">
