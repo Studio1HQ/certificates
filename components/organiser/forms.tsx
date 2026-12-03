@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/app/organiser/actions";
 import { ROLES, ROLE_LABELS, type Role } from "@/lib/types";
@@ -90,17 +90,20 @@ export function ActionButton({
   );
 }
 
+// Changes show instantly; the save runs in the background and rolls back if it fails.
 export function RoleSelect({ value, onChange }: { value: Role; onChange: (role: Role) => Promise<void> }) {
-  const [busy, start] = useTransition();
+  const [role, setRole] = useState(value);
+  useEffect(() => setRole(value), [value]);
   return (
     <select
       className="o-select o-select-sm"
-      value={value}
-      disabled={busy}
+      value={role}
       aria-label="Role"
       onChange={(e) => {
-        const role = e.target.value as Role;
-        start(() => onChange(role));
+        const next = e.target.value as Role;
+        const prev = role;
+        setRole(next);
+        onChange(next).catch(() => setRole(prev));
       }}
     >
       {ROLES.map((r) => (
@@ -113,16 +116,20 @@ export function RoleSelect({ value, onChange }: { value: Role; onChange: (role: 
 }
 
 export function CheckToggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => Promise<void>; label: string }) {
-  const [busy, start] = useTransition();
+  const [on, setOn] = useState(value);
+  useEffect(() => setOn(value), [value]);
   return (
     <button
       type="button"
       role="switch"
-      aria-checked={value}
+      aria-checked={on}
       aria-label={label}
-      className={`o-switch${value ? " is-on" : ""}`}
-      disabled={busy}
-      onClick={() => start(() => onChange(!value))}
+      className={`o-switch${on ? " is-on" : ""}`}
+      onClick={() => {
+        const next = !on;
+        setOn(next);
+        onChange(next).catch(() => setOn(!next));
+      }}
     >
       <span />
     </button>

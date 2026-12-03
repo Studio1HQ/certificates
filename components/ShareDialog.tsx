@@ -13,6 +13,7 @@ export type ShareInfo = {
   role: string; // participant, winner, mentor…
   roleLabel: string; // "Mentor"
   award: string | null;
+  sessions: string[];
 };
 
 // "Studio1 Across the Campus" -> "#Studio1AcrossTheCampus"
@@ -26,48 +27,44 @@ const tag = (s: string) =>
     .join("");
 
 function hashtags(info: ShareInfo) {
-  const kind = info.kind === "session" ? "" : tag(info.kind);
-  return [...new Set(["#Studio1", tag(info.event), "#Studio1Certified", kind, "#LearningInPublic"].filter(Boolean))].join(" ");
+  return [...new Set(["#Studio1", tag(info.event)])].join(" ");
 }
 
-const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 const joinNames = (names: string[]) =>
   names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
-// "for taking part in", "for securing 1st Place at", "for contributing as a Mentor at"
-function reason(info: ShareInfo) {
-  if (info.role === "winner" || info.role === "runner_up") {
-    const place = info.award?.trim() || (info.role === "winner" ? "the top position" : "a runner-up position");
-    return `for securing ${place} at`;
-  }
-  if (info.role !== "participant") return `for contributing as ${article(info.roleLabel)} ${info.roleLabel} at`;
-  return "for taking part in";
+// The first line says plainly what happened: attended, won, mentored…
+function headline(info: ShareInfo) {
+  const at = info.venue ? ` at ${info.venue}` : "";
+  if (info.role === "winner") return `Won ${info.award?.trim() || "first place"} at ${info.event}${at}.`;
+  if (info.role === "runner_up") return `Finished ${info.award?.trim() || "runner-up"} at ${info.event}${at}.`;
+  const verbs: Record<string, string> = {
+    mentor: "Mentored at",
+    judge: "Judged at",
+    speaker: "Spoke at",
+    volunteer: "Volunteered at",
+    organizer: "Helped organise",
+  };
+  return `${verbs[info.role] ?? "Attended"} ${info.event}${at}.`;
 }
 
-// LinkedIn, WhatsApp and Facebook: a full post.
+// LinkedIn, WhatsApp and Facebook.
 export function buildCaption(url: string, info: ShareInfo) {
-  const where = info.venue ? ` at ${info.venue}` : "";
-  const partner = info.partner ? `, organised in partnership with the ${info.partner}` : "";
-  const opener = `I'm pleased to share that I've earned ${article(info.credential)} ${info.credential} from Studio1 ${reason(info)} ${info.event}${where}${partner}.`;
-  const middle =
-    info.role === "participant"
-      ? "It was a valuable opportunity to learn from practitioners, build alongside a sharp community, and take away ideas I'm already putting to work."
-      : info.role === "winner" || info.role === "runner_up"
-        ? "Grateful for the chance to build alongside such a talented group of people, and for everything I learned along the way."
-        : "It was a privilege to support the participants and see so many strong ideas come to life.";
-  const thanks = info.hosts.length
-    ? `Thank you to ${joinNames(info.hosts)} for hosting${info.partner ? `, and to the ${info.partner} for making it possible` : ""}.`
-    : `Thank you to the Studio1 team${info.partner ? ` and the ${info.partner}` : ""} for making it possible.`;
-  return [opener, middle, thanks, `Verify my credential: ${url}`, hashtags(info)].join("\n\n");
+  const lines: string[] = [];
+  let first = headline(info);
+  if (info.partner) first = first.replace(/\.$/, `, organised with the ${info.partner}.`);
+  if (info.sessions.length) first += ` Sessions: ${joinNames(info.sessions)}.`;
+  lines.push(first);
+  if (info.hosts.length) lines.push(`Thanks to ${joinNames(info.hosts)} from Studio1 for hosting.`);
+  lines.push(`Certificate: ${url}`);
+  lines.push(hashtags(info));
+  return lines.join("\n\n");
 }
 
-// X: one tight post within 280 characters. X counts every link as 23.
+// X: one short post, within 280 characters (links count as 23).
 function shortCaption(url: string, info: ShareInfo) {
-  const tags = "#Studio1 #Studio1Certified";
-  const where = info.venue ? ` at ${info.venue}` : "";
-  const lead = `Proud to have earned ${article(info.credential)} ${info.credential} from @Studio1HQ ${reason(info)} ${info.event}`;
-  const body = lead.length + where.length + tags.length + 50 <= 280 ? `${lead}${where}.` : `${lead}.`;
-  return `${body}\n\nVerify it here: ${url}\n\n${tags}`;
+  const head = headline(info).replace(/\.$/, " with @Studio1HQ.");
+  return `${head}\n\nCertificate: ${url}\n\n#Studio1`;
 }
 
 const ICONS = {
@@ -96,6 +93,8 @@ export function ShareDialog({
   id,
   info,
   getImage,
+  getPdf,
+  fileBase,
 }: {
   open: boolean;
   onClose: () => void;
@@ -103,13 +102,30 @@ export function ShareDialog({
   id: string;
   info: ShareInfo;
   getImage: () => Promise<Blob>;
+  getPdf: () => Promise<Blob>;
+  fileBase: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const caption = buildCaption(url, info);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [canShareFiles, setCanShareFiles] = useState(false);
-  const fileName = `Studio1-Certificate-${id}.png`;
+  const [attach, setAttach] = useState<"image" | "pdf">("image");
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+  async function makeFile() {
+    if (attach === "pdf") return new File([await getPdf()], `${fileBase}.pdf`, { type: "application/pdf" });
+    return new File([await getImage()], `${fileBase}.png`, { type: "image/png" });
+  }
+
+  function download(file: File) {
+    const href = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 10_000);
+  }
 
   // The device share sheet (phones, Chrome and Edge on Windows) can attach the image itself.
   useEffect(() => {
@@ -124,9 +140,9 @@ export function ShareDialog({
   async function shareNative() {
     setBusy(true);
     try {
-      const blob = await getImage();
-      const file = new File([blob], fileName, { type: "image/png" });
+      const file = await makeFile();
       trackAction(id, "share_native");
+      if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error("unsupported");
       await navigator.share({ files: [file], text: caption, title: `${info.credential} · ${info.event}` });
     } catch (err) {
       if ((err as Error)?.name !== "AbortError") flash("Sharing didn't work here. Use a button below instead.");
@@ -157,21 +173,23 @@ export function ShareDialog({
     };
     trackAction(id, `share_${network}`);
 
-    // Share links can't carry images, so put the certificate on the clipboard first:
-    // pasting into the post attaches it. Facebook doesn't prefill text, so it gets the caption too.
-    if (network !== "whatsapp") {
-      setBusy(true);
-      try {
-        const blob = await getImage();
-        const item: Record<string, Blob> = { "image/png": blob };
+    // Share links can't carry files. An image goes on the clipboard (paste it into the post);
+    // a PDF is downloaded so it can be attached. Facebook doesn't prefill text, so it gets the caption too.
+    setBusy(true);
+    try {
+      if (attach === "pdf") {
+        download(await makeFile());
+        flash("PDF downloaded. Attach it to your post.");
+      } else {
+        const item: Record<string, Blob> = { "image/png": await getImage() };
         if (network === "facebook") item["text/plain"] = new Blob([caption], { type: "text/plain" });
         await navigator.clipboard.write([new ClipboardItem(item)]);
-        flash(`Certificate image copied. Press ${/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl"} + V in your post to attach it.`);
-      } catch {
-        flash("Opening the post. Download the PNG to attach the certificate image.");
-      } finally {
-        setBusy(false);
+        flash(`Image copied. Press ${isMac ? "⌘" : "Ctrl"} + V in your post to attach it.`);
       }
+    } catch {
+      flash("Opening the post. Use Download to save the certificate and attach it.");
+    } finally {
+      setBusy(false);
     }
     const win = window.open(links[network], "_blank", "noopener,noreferrer,width=760,height=760");
     if (!win) window.location.href = links[network];
@@ -189,7 +207,7 @@ export function ShareDialog({
         <header className="share-head">
           <div>
             <h2 id="share-title">Share your certificate</h2>
-            <p>Post it with a ready-made caption and hashtags.</p>
+            <p>Post it with a ready-made caption and your certificate attached.</p>
           </div>
           <button type="button" className="share-close" aria-label="Close" onClick={onClose}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -198,12 +216,24 @@ export function ShareDialog({
           </button>
         </header>
 
+        <div className="share-attach" role="radiogroup" aria-label="Attach">
+          <span>Attach</span>
+          <div className="share-seg">
+            <button type="button" role="radio" aria-checked={attach === "image"} className={attach === "image" ? "is-on" : ""} onClick={() => setAttach("image")}>
+              Image
+            </button>
+            <button type="button" role="radio" aria-checked={attach === "pdf"} className={attach === "pdf" ? "is-on" : ""} onClick={() => setAttach("pdf")}>
+              PDF
+            </button>
+          </div>
+        </div>
+
         {canShareFiles ? (
           <button type="button" className="share-native" onClick={shareNative} disabled={busy}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M10 12.5V3.5m0 0L6.5 7M10 3.5L13.5 7M5 10.5v4A2 2 0 0 0 7 16.5h6a2 2 0 0 0 2-2v-4" />
             </svg>
-            Share with certificate image
+            Share with {attach === "pdf" ? "PDF" : "image"} attached
           </button>
         ) : null}
 
@@ -219,9 +249,13 @@ export function ShareDialog({
         </div>
 
         <p className="share-tip" role="status">
-          {note || (busy ? "Preparing your certificate image…" : "")}
+          {note || (busy ? `Preparing your certificate ${attach === "pdf" ? "PDF" : "image"}…` : "")}
         </p>
-        <p className="share-hint">The certificate image is copied for you. Paste it into the post to attach it.</p>
+        <p className="share-hint">
+          {attach === "pdf"
+            ? "The PDF is downloaded for you. Attach it to the post."
+            : `The image is copied for you. Press ${isMac ? "⌘" : "Ctrl"} + V in the post to attach it.`}
+        </p>
       </div>
     </dialog>
   );

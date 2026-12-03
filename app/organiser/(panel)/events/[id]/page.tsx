@@ -12,10 +12,11 @@ import {
   setRole,
 } from "@/app/organiser/actions";
 import { EventTabs } from "@/components/organiser/EventTabs";
-import { ActionButton, ActionForm, CheckToggle, FileDrop, RoleSelect, Submit } from "@/components/organiser/forms";
+import { EventWorkflow } from "@/components/organiser/EventWorkflow";
+import { ActionButton, CheckToggle, RoleSelect } from "@/components/organiser/forms";
 import { getActivity, getEventSummary, listParticipants } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
-import { eventTitle, formatDate, KIND_LABELS, ROLE_LABELS, ROLES, type Role } from "@/lib/types";
+import { eventTitle, formatDate, KIND_LABELS, type Role } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; page?: string }> };
 
@@ -41,16 +42,6 @@ export default async function EventPage({ params, searchParams }: Props) {
   const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
   const pageHref = (n: number) => `?${new URLSearchParams({ ...(q ? { q } : {}), ...(n > 1 ? { page: String(n) } : {}) })}`;
 
-  const due = event.eligible - event.issued;
-  const unsent = event.issued - activity.emailed;
-  const mail = emailConfigured();
-
-  const stats = [
-    { label: "Attendees", value: event.participants },
-    { label: "Checked in", value: event.checkedIn },
-    { label: "Certificates", value: event.issued },
-    { label: "Emailed", value: activity.emailed },
-  ];
 
   return (
     <>
@@ -80,96 +71,20 @@ export default async function EventPage({ params, searchParams }: Props) {
 
       <EventTabs eventId={event.id} />
 
-      <section className="o-stats o-stats-4">
-        {stats.map((s) => (
-          <div key={s.label} className="o-stat">
-            <span>{s.label}</span>
-            <strong>{s.value.toLocaleString("en-IN")}</strong>
-          </div>
-        ))}
-      </section>
-
-      <section className="o-flow">
-        <article className="o-card">
-          <header className="o-card-head">
-            <span className="o-step-n">01</span>
-            <h2>Import attendees</h2>
-            <p>Upload the Luma guest export, or any CSV or Excel file with name and email columns.</p>
-          </header>
-          <ActionForm action={importParticipants.bind(null, event.id)} className="o-form" resetOnSuccess>
-            <FileDrop name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
-            <Submit pending="Importing…">Import</Submit>
-          </ActionForm>
-          <details className="o-more">
-            <summary>Add one person</summary>
-            <ActionForm action={addParticipant.bind(null, event.id)} className="o-form o-form-inline" resetOnSuccess>
-              <input className="o-input" name="name" placeholder="Full name" required />
-              <input className="o-input" name="email" type="email" placeholder="Email" required />
-              <select className="o-select" name="role" defaultValue="participant">
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-              <input className="o-input" name="award" placeholder="Award, e.g. 1st Place (optional)" />
-              <Submit pending="Adding…">Add</Submit>
-            </ActionForm>
-          </details>
-        </article>
-
-        <article className="o-card">
-          <header className="o-card-head">
-            <span className="o-step-n">02</span>
-            <h2>Generate certificates</h2>
-            <p>
-              {due > 0
-                ? `${due} eligible ${due === 1 ? "person doesn't" : "people don't"} have a certificate yet.`
-                : event.issued
-                  ? "Everyone eligible has a certificate."
-                  : "Import attendees, then generate their certificates."}
-            </p>
-          </header>
-          <ActionButton action={issueAll.bind(null, event.id)} className="o-btn o-btn-primary" pending="Generating…" disabled={due <= 0}>
-            {due > 0 ? `Generate ${due} ${due === 1 ? "certificate" : "certificates"}` : "Generate certificates"}
-          </ActionButton>
-          <p className="o-note">Each gets a unique ID, a verification page and a QR code. Attendees can also claim theirs on the site once the event is live.</p>
-        </article>
-
-        <article className="o-card">
-          <header className="o-card-head">
-            <span className="o-step-n">03</span>
-            <h2>Email attendees</h2>
-            <p>
-              {!mail
-                ? "Add RESEND_API_KEY and EMAIL_FROM to send emails."
-                : unsent > 0
-                  ? `${unsent} ${unsent === 1 ? "person hasn't" : "people haven't"} been emailed yet.`
-                  : event.issued
-                    ? "Everyone with a certificate has been emailed."
-                    : "Generate certificates first."}
-            </p>
-          </header>
-          <ActionButton
-            action={emailPending.bind(null, event.id)}
-            className="o-btn o-btn-primary"
-            pending="Sending…"
-            disabled={!mail || unsent <= 0}
-            confirm={`Email ${unsent} ${unsent === 1 ? "person" : "people"} their certificate link?`}
-          >
-            {unsent > 0 ? `Email ${unsent} ${unsent === 1 ? "person" : "people"}` : "Email certificates"}
-          </ActionButton>
-          <details className="o-more">
-            <summary>Send a test to yourself</summary>
-            <ActionForm action={emailTest.bind(null, event.id)} className="o-form o-form-inline">
-              <input className="o-input" name="to" type="email" placeholder="you@studio1.com" required />
-              <Submit pending="Sending…" className="o-btn">
-                Send test
-              </Submit>
-            </ActionForm>
-          </details>
-        </article>
-      </section>
+      <EventWorkflow
+        live={event.published}
+        registered={event.participants}
+        footfall={event.checkedIn}
+        eligible={event.eligible}
+        issued={event.issued}
+        emailed={activity.emailed}
+        mailReady={emailConfigured()}
+        importAction={importParticipants.bind(null, event.id)}
+        addAction={addParticipant.bind(null, event.id)}
+        generateAction={issueAll.bind(null, event.id)}
+        emailAction={emailPending.bind(null, event.id)}
+        testAction={emailTest.bind(null, event.id)}
+      />
 
       <section className="o-card o-card-flush">
         <header className="o-table-head">
@@ -180,14 +95,11 @@ export default async function EventPage({ params, searchParams }: Props) {
             <form className="o-search" role="search">
               <input className="o-input" type="search" name="q" defaultValue={q} placeholder="Search name or email" />
             </form>
-            <a className="o-btn" href={`/organiser/events/${event.id}/export`}>
-              Export CSV
-            </a>
           </div>
         </header>
 
         {list.rows.length === 0 ? (
-          <p className="o-empty">{q ? "No one matches that search." : "No attendees yet. Import your Luma guest list to get started."}</p>
+          <p className="o-empty">{q ? "No one matches that search." : "No attendees yet. Use Import above to add your Luma guest list."}</p>
         ) : (
           <div className="o-table-wrap">
             <table className="o-table">
@@ -195,7 +107,7 @@ export default async function EventPage({ params, searchParams }: Props) {
                 <tr>
                   <th>Name</th>
                   <th>Role</th>
-                  <th>Checked in</th>
+                  <th>Attended</th>
                   <th>Certificate</th>
                   <th>Email</th>
                 </tr>

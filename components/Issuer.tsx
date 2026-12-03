@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { credentialName, formatDate, type Role } from "@/lib/types";
@@ -12,8 +12,14 @@ export function Issuer() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [found, setFound] = useState<Found[]>([]);
+
+  // Wake the database as soon as the page opens, so the lookup is quick.
+  useEffect(() => {
+    fetch("/api/warm", { cache: "no-store" }).catch(() => {});
+  }, []);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -35,6 +41,7 @@ export function Issuer() {
 
       if (data?.ok && data.certificates.length) {
         if (data.certificates.length === 1) {
+          setOpening(true);
           router.push(`/certificate/${encodeURIComponent(data.certificates[0].id)}`);
           return;
         }
@@ -48,6 +55,23 @@ export function Issuer() {
       setProblem({ code: "unavailable", email: value, message: "We couldn't reach the server. Check your connection and try again." });
     }
     setBusy(false);
+  }
+
+  // While the certificate loads, show its page layout straight away.
+  if (opening || (busy && !problem && !found.length)) {
+    return (
+      <div className="lookup-opening" aria-busy="true" aria-label="Opening your certificate">
+        <div className="sk-hero">
+          <span className="sk sk-title" />
+          <span className="sk sk-line" />
+        </div>
+        <div className="sk sk-cert" />
+        <div className="sk-actions">
+          <span className="sk sk-btn" />
+          <span className="sk sk-btn" />
+        </div>
+      </div>
+    );
   }
 
   return (

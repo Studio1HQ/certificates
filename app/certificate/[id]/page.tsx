@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/organiser/ThemeToggle";
 import { Certificate, CertifiedTab, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
 import { TrackView } from "@/components/TrackView";
+import { VerifyGlow } from "@/components/VerifyGlow";
 import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
 import { credentialName, formatDate, formatIssued, ROLE_LABELS, shortHash } from "@/lib/types";
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: { canonical: `/certificate/${cert.id}` },
     openGraph: { title, description, url: `/certificate/${cert.id}` },
-    twitter: { title, description },
+    twitter: { card: "summary_large_image", title, description },
     robots: { index: false, follow: false },
   };
 }
@@ -65,6 +66,7 @@ export default async function CertificatePage({ params }: Props) {
 
   return (
     <main className="verify">
+      {!revoked ? <VerifyGlow /> : null}
       <nav className="verify-nav">
         <SecretLogo href="/" className="verify-brand">
           <Brand label="Studio1 Certification" />
@@ -119,6 +121,7 @@ export default async function CertificatePage({ params }: Props) {
               role: cert.role,
               roleLabel: ROLE_LABELS[cert.role],
               award: cert.award,
+              sessions: event.sessions,
             }}
           />
         </>

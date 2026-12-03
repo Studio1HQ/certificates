@@ -63,10 +63,11 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
     const next = !dark;
     setDark(next);
     playClick(next);
-    const root = document.documentElement;
-    root.classList.add("theme-fade");
-    root.setAttribute("data-o-theme", next ? "dark" : "light");
-    window.setTimeout(() => root.classList.remove("theme-fade"), 400);
+    const apply = () => document.documentElement.setAttribute("data-o-theme", next ? "dark" : "light");
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (doc.startViewTransition && !still) doc.startViewTransition(apply);
+    else apply();
     try {
       localStorage.setItem(KEY, next ? "dark" : "light");
     } catch {}
