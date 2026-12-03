@@ -275,10 +275,13 @@ export function Sidebar({ events, logout }: { events: NavEvent[]; logout: () => 
 
       <aside className={`o-sidebar o-sb${open ? " is-open" : ""}`} aria-label="Organiser navigation">
         <div className="o-sb-top">
-          <Link href="/organiser" className="o-sb-brand">
-            <Mark />
-            <span>Studio1 <em>Certification</em></span>
-          </Link>
+          <div>
+            <Link href="/organiser" className="o-sb-brand">
+              <Mark />
+              <span>Studio1 <em>Certification</em></span>
+            </Link>
+            <span className="o-sb-sub">Organiser workspace</span>
+          </div>
           <div className="o-sb-top-actions">
             <ThemeToggle className="o-sb-theme" />
             <button type="button" className="o-sb-close" aria-label="Close menu" onClick={() => setOpen(false)}>

@@ -22,12 +22,6 @@ export function EventTabs({ eventId }: { eventId: number }) {
           </Link>
         );
       })}
-      <a href={`${base}/export`} className="o-tab o-tab-end">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 3.5v9m0 0l-3.5-3.5M10 12.5l3.5-3.5M4 16h12" />
-        </svg>
-        Export CSV
-      </a>
     </nav>
   );
 }

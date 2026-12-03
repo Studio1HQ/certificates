@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { ADMIN_COOKIE, ADMIN_MAX_AGE, adminToken, safeEqual } from "@/lib/admin-auth";
 import { requireAdmin } from "@/lib/admin-session";
 import { db } from "@/lib/db";
-import { getEvent, issueCertificates } from "@/lib/data";
+import { ELIGIBLE, getEvent, issueCertificates } from "@/lib/data";
 import { emailConfigured, sendCertificateEmails, type Recipient } from "@/lib/email";
 import { readUpload, tidyName } from "@/lib/import";
 import { getOrigin } from "@/lib/site";
@@ -358,3 +358,30 @@ export async function emailTest(eventId: number, _: FormState, form: FormData): 
   return res.ok ? { ok: `Test sent to ${to}.` } : { error: res.error ?? "The test didn't send." };
 }
 
+
+/* ---------- Removing attendees ---------- */
+
+// Deletes one attendee (and their certificate, if any) without leaving the page.
+export async function removeParticipant(id: number): Promise<FormState> {
+  await requireAdmin();
+  const rows = await db().query(`delete from participants where id = $1 returning event_id`, [id]);
+  if (rows[0]) revalidatePath(`/organiser/events/${rows[0].event_id}`);
+  revalidatePath("/organiser", "layout");
+  return rows[0] ? { ok: "Removed." } : { error: "That person was already removed." };
+}
+
+// Deletes everyone on an event who doesn't qualify for a certificate and doesn't have one.
+export async function removeNotEligible(eventId: number): Promise<FormState> {
+  await requireAdmin();
+  const rows = await db().query(
+    `delete from participants p using events e
+      where e.id = p.event_id and p.event_id = $1
+        and not ${ELIGIBLE}
+        and not exists (select 1 from certificates c where c.participant_id = p.id)
+      returning p.id`,
+    [eventId],
+  );
+  revalidatePath(`/organiser/events/${eventId}`);
+  revalidatePath("/organiser", "layout");
+  return { ok: rows.length ? `Removed ${rows.length} ${rows.length === 1 ? "person" : "people"}.` : "No one to remove." };
+}

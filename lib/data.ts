@@ -214,22 +214,44 @@ const PARTICIPANT_SELECT = `
     left join certificates c on c.participant_id = p.id`;
 
 // Search matches name or email. Escapes LIKE wildcards so "%" and "_" are taken literally.
-export async function listParticipants(eventId: number, search = "", limit = 100, offset = 0) {
+export type AttendeeFilter = "all" | "attended" | "absent" | "due" | "issued";
+
+const FILTERS: Record<AttendeeFilter, string> = {
+  all: "true",
+  attended: "p.checked_in",
+  absent: "not p.checked_in",
+  due: `(${ELIGIBLE} and not exists (select 1 from certificates c2 where c2.participant_id = p.id))`,
+  issued: "exists (select 1 from certificates c2 where c2.participant_id = p.id)",
+};
+
+// Search matches name or email. Escapes LIKE wildcards so "%" and "_" are taken literally.
+export async function listParticipants(eventId: number, search = "", limit = 100, offset = 0, filter: AttendeeFilter = "all") {
   const q = `%${search.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const where = FILTERS[filter] ?? "true";
   const [rows, count] = await Promise.all([
     db().query(
       `${PARTICIPANT_SELECT}
-        where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2)
+        where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2) and ${where}
         order by (p.role = 'participant'), p.name, p.id
         limit $3 offset $4`,
       [eventId, q, limit, offset],
     ),
     db().query(
-      `select count(*)::int as n from participants p where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2)`,
+      `select count(*)::int as n from participants p join events e on e.id = p.event_id
+        where p.event_id = $1 and (p.email like $2 or lower(p.name) like $2) and ${where}`,
       [eventId, q],
     ),
   ]);
   return { rows: rows.map(toParticipant), total: count[0].n as number };
+}
+
+// A few attendees' names, for the avatar stack on the event page.
+export async function attendeeFaces(eventId: number, limit = 8): Promise<string[]> {
+  const rows = await db().query(
+    `select name from participants where event_id = $1 and checked_in order by updated_at desc, id desc limit $2`,
+    [eventId, limit],
+  );
+  return rows.map((r) => r.name as string);
 }
 
 export async function getParticipant(id: number): Promise<ParticipantRow | null> {

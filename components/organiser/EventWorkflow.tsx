@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormState } from "@/app/organiser/actions";
 import { ActionButton, ActionForm, FileDrop, Submit } from "@/components/organiser/forms";
 import { ROLES, ROLE_LABELS } from "@/lib/types";
+import { Avatar } from "@/components/organiser/AttendeeTable";
 
 type FormAction = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -14,6 +15,7 @@ type Props = {
   eligible: number;
   issued: number;
   emailed: number;
+  faces: string[];
   mailReady: boolean;
   importAction: FormAction;
   addAction: FormAction;
@@ -90,11 +92,29 @@ function Step({
   );
 }
 
+const OPEN_IMPORT = "o-open-import";
+
+export function OpenImportButton() {
+  return (
+    <button type="button" className="o-btn o-btn-white" onClick={() => window.dispatchEvent(new Event(OPEN_IMPORT))}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Import attendees
+    </button>
+  );
+}
+
 // The event's workflow: import → footfall → generate → email, each with a clear next step.
 export function EventWorkflow(p: Props) {
   const [modal, setModal] = useState<null | "import" | "generate" | "email">(null);
   const [tab, setTab] = useState<"file" | "one">("file");
   const close = () => setModal(null);
+  useEffect(() => {
+    const open = () => setModal("import");
+    window.addEventListener(OPEN_IMPORT, open);
+    return () => window.removeEventListener(OPEN_IMPORT, open);
+  }, []);
 
   const due = Math.max(0, p.eligible - p.issued);
   const unsent = Math.max(0, p.issued - p.emailed);
@@ -102,29 +122,40 @@ export function EventWorkflow(p: Props) {
 
   return (
     <>
-      <section className="o-metrics" aria-label="Event numbers">
-        <div className="o-metric">
+      <section className="o-bento" aria-label="Event numbers">
+        <article className="o-bento-hero">
+          <div className="o-bento-top">
+            <span>Footfall</span>
+            {p.registered ? <em>{rate}% attended</em> : null}
+          </div>
+          <div className="o-bento-row">
+            <strong className="o-bento-big">{n(p.footfall)}</strong>
+            <div className="o-bento-faces" aria-hidden="true">
+              {p.faces.slice(0, 5).map((name, i) => (
+                <span key={name + i} className="o-face" style={{ zIndex: 10 - i }}>
+                  <Avatar name={name} size={36} />
+                </span>
+              ))}
+              {p.footfall > 5 ? <span className="o-face o-face-more">+{n(p.footfall - 5)}</span> : null}
+            </div>
+          </div>
+          <p>{p.registered ? `of ${plural(p.registered, "person", "people")} registered` : "No attendees yet"}</p>
+        </article>
+        <article className="o-bento-card">
           <span>Registered</span>
           <strong>{n(p.registered)}</strong>
-        </div>
-        <div className="o-metric">
-          <span>Footfall</span>
-          <strong>
-            {n(p.footfall)}
-            {p.registered ? <em>{rate}%</em> : null}
-          </strong>
-        </div>
-        <div className="o-metric">
+          <p>From the Luma guest list</p>
+        </article>
+        <article className="o-bento-card">
           <span>Certificates issued</span>
-          <strong>
-            {n(p.issued)}
-            {due ? <em className="is-due">{n(due)} due</em> : null}
-          </strong>
-        </div>
-        <div className="o-metric">
+          <strong>{n(p.issued)}</strong>
+          <p>{due ? <em className="is-due">{n(due)} ready to generate</em> : p.issued ? "Everyone eligible has one" : "None yet"}</p>
+        </article>
+        <article className="o-bento-card">
           <span>Emailed</span>
           <strong>{n(p.emailed)}</strong>
-        </div>
+          <p>{p.mailReady ? (unsent ? `${n(unsent)} not emailed yet` : "Everyone has their link") : "Email isn't set up yet"}</p>
+        </article>
       </section>
 
       <ol className="o-wf">

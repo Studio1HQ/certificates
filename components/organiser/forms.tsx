@@ -166,3 +166,30 @@ export function FileDrop({ name, accept }: { name: string; accept: string }) {
     </label>
   );
 }
+
+// Deletes one row after a confirmation; the row fades while it's being removed.
+export function DeleteRowButton({ action, name }: { action: () => Promise<FormState>; name: string }) {
+  const [busy, start] = useTransition();
+  return (
+    <button
+      type="button"
+      className="o-row-delete"
+      aria-label={`Remove ${name}`}
+      title="Remove from this event"
+      disabled={busy}
+      onClick={(e) => {
+        if (!window.confirm(`Remove ${name} from this event? Their certificate, if any, is deleted too.`)) return;
+        const row = (e.currentTarget as HTMLElement).closest("tr");
+        row?.classList.add("is-removing");
+        start(async () => {
+          const res = await action();
+          if (res?.error) row?.classList.remove("is-removing");
+        });
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
+      </svg>
+    </button>
+  );
+}

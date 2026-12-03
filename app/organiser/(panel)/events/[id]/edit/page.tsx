@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { Crumbs, eventCrumbs } from "@/components/organiser/Crumbs";
+import { EventHeader } from "@/components/organiser/EventHeader";
 import { notFound } from "next/navigation";
 import { deleteEvent } from "@/app/organiser/actions";
 import { EventForm } from "@/components/organiser/EventForm";
-import { EventTabs } from "@/components/organiser/EventTabs";
 import { eventTitle } from "@/lib/types";
 import { ActionButton } from "@/components/organiser/forms";
 import { getEventSummary, listParticipants } from "@/lib/data";
@@ -19,14 +18,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <Crumbs items={eventCrumbs(event, { label: "Edit & preview" })} />
-      <div className="o-head">
-        <div>
-          <h1>{eventTitle(event)}</h1>
-          <p>Edit the details and preview the certificate. Changes apply to every certificate for this event.</p>
-        </div>
-      </div>
-      <EventTabs eventId={event.id} />
+      <EventHeader event={event} tail="Edit & preview" />
       <EventForm event={event} people={people} />
 
       <section className="o-card o-danger">
