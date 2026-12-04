@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { login } from "@/app/organiser/actions";
 
@@ -17,6 +17,10 @@ function SignInButton() {
 export function LoginForm({ next = "" }: { next?: string }) {
   const [state, action] = useActionState(login, null);
   const [visible, setVisible] = useState(false);
+  // Wake the database while the password is being typed, so signing in is quick.
+  useEffect(() => {
+    fetch("/api/warm", { cache: "no-store" }).catch(() => {});
+  }, []);
 
   return (
     <>

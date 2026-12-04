@@ -4,46 +4,41 @@ import { useEffect, useRef } from "react";
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
-// A slow, soft flow of Studio1 oranges that fades into the page. Value noise + fbm.
 const FRAG = `
 precision mediump float;
 uniform vec2 r;
 uniform float t;
 uniform float dark;
 
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p){
-  vec2 i = floor(p), f = fract(p);
-  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
-}
-float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.02; a *= 0.5; } return v; }
+// Soft, slowly drifting light: three large, faint gaussian glows in Studio1 tones.
+float glow(vec2 p, vec2 c, float size){ vec2 d = p - c; return exp(-dot(d, d) / (size * size)); }
 
 void main(){
   vec2 uv = gl_FragCoord.xy / r;
-  vec2 p = vec2(uv.x * r.x / r.y, uv.y) * 1.6;
-  float s = t * 0.035;
-  vec2 q = vec2(fbm(p + vec2(0.0, s)), fbm(p + vec2(5.2, -s)));
-  float n = fbm(p + 2.2 * q + vec2(s * 0.6, s));
+  float aspect = r.x / r.y;
+  vec2 p = vec2(uv.x * aspect, uv.y);
+  float s = t * 0.06;
 
-  vec3 peach = vec3(0.992, 0.729, 0.455);
+  vec2 c1 = vec2(aspect * (0.30 + 0.06 * sin(s * 0.9)), 0.95 + 0.05 * cos(s * 0.7));
+  vec2 c2 = vec2(aspect * (0.72 + 0.07 * cos(s * 0.8)), 1.02 + 0.06 * sin(s * 0.6));
+  vec2 c3 = vec2(aspect * (0.52 + 0.10 * sin(s * 0.5 + 1.7)), 0.80 + 0.05 * sin(s * 0.9 + 0.4));
+
+  float g1 = glow(p, c1, 0.42);
+  float g2 = glow(p, c2, 0.38);
+  float g3 = glow(p, c3, 0.30);
+
   vec3 orange = vec3(0.976, 0.451, 0.086);
-  vec3 cream = vec3(1.0, 0.969, 0.929);
-  vec3 col = mix(cream, peach, smoothstep(0.25, 0.75, n));
-  col = mix(col, orange, smoothstep(0.55, 0.95, n) * 0.55);
+  vec3 peach  = vec3(0.992, 0.729, 0.455);
+  vec3 rose   = vec3(0.984, 0.604, 0.533);
 
-  // Strong at the top, fading out by the middle of the canvas; softer at the sides.
-  float fade = smoothstep(0.05, 0.95, uv.y);
-  float side = 1.0 - 0.35 * pow(abs(uv.x - 0.5) * 2.0, 2.0);
-  float a = fade * side * mix(0.55, 0.38, dark);
-
-  // Fine grain so it reads as print, not plastic.
-  a *= 0.92 + 0.08 * hash(gl_FragCoord.xy + t);
+  vec3 col = (orange * g1 * 0.75 + peach * g2 + rose * g3 * 0.8) / max(0.0001, g1 * 0.75 + g2 + g3 * 0.8);
+  float a = clamp(g1 * 0.55 + g2 * 0.6 + g3 * 0.45, 0.0, 1.0);
+  a *= smoothstep(0.0, 0.55, uv.y);
+  a *= mix(0.22, 0.26, dark);
   gl_FragColor = vec4(col * a, a);
 }`;
 
-export function VerifyGlow() {
+export function VerifyGlow({ className = "verify-glow" }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -127,5 +122,5 @@ export function VerifyGlow() {
     };
   }, []);
 
-  return <canvas ref={ref} className="verify-glow" aria-hidden="true" />;
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
 }

@@ -33,6 +33,8 @@ export type EventRecord = {
   series: string; // e.g. "Studio1 Across the Campus"; "" for a one-off event
   edition: string; // e.g. "TMSL"
   designKey: string; // a row in certificate_designs
+  registerUrl: string; // Luma registration link
+  promote: boolean; // show as "upcoming" on the certificate site
 };
 
 export type DesignInfo = { key: string; name: string; description: string; events: number };

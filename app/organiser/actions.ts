@@ -1,12 +1,12 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { ADMIN_COOKIE, ADMIN_MAX_AGE, adminToken, safeEqual } from "@/lib/admin-auth";
 import { requireAdmin } from "@/lib/admin-session";
 import { db } from "@/lib/db";
-import { ELIGIBLE, getEvent, issueCertificates } from "@/lib/data";
+import { CERT_TAG, ELIGIBLE, getEvent, issueCertificates } from "@/lib/data";
 import { emailConfigured, sendCertificateEmails, type Recipient } from "@/lib/email";
 import { readUpload, tidyName } from "@/lib/import";
 import { getOrigin } from "@/lib/site";
@@ -73,6 +73,8 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   const edition = str(form, "edition");
   const slug = slugify(str(form, "slug") || [name, edition, startsOn.slice(0, 4)].filter(Boolean).join(" "));
   const designKey = str(form, "design_key") || "classic";
+  const registerUrl = str(form, "register_url");
+  if (registerUrl && !/^https:\/\/[^\s]+$/.test(registerUrl)) return { error: "The Luma link should start with https://" };
   const hosts = lines(str(form, "hosts")).map((l) => {
     const [n = "", role = "", photo = ""] = l.split("|").map((x) => x.trim());
     return { name: n, role, photo };
@@ -104,6 +106,8 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     str(form, "series").slice(0, 80),
     str(form, "edition").slice(0, 60),
     designKey,
+    str(form, "register_url").slice(0, 300),
+    form.get("promote") === "on",
   ];
 
   let savedId = id;
@@ -113,15 +117,15 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
         `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
            description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
            eligibility=$14, published=$15, email_subject=$16, email_message=$17, template_id=$18, show_partner_logos=$19,
-           series=$20, edition=$21, design_key=$22, updated_at=now()
-         where id=$23`,
+           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, updated_at=now()
+         where id=$25`,
         [...values, id],
       );
     } else {
       const rows = await db().query(
         `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
-           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
+           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) returning id`,
         values,
       );
       savedId = rows[0].id;
@@ -132,6 +136,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     throw err;
   }
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   redirect(`/organiser/events/${savedId}`);
 }
 
@@ -139,6 +144,7 @@ export async function setPublished(eventId: number, published: boolean) {
   await requireAdmin();
   await db().query(`update events set published=$2, updated_at=now() where id=$1`, [eventId, published]);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
 }
 
 export async function deleteEvent(eventId: number) {
@@ -150,6 +156,7 @@ export async function deleteEvent(eventId: number) {
   if (rows[0].n > 0) return;
   await db().query(`delete from events where id=$1`, [eventId]);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   redirect("/organiser");
 }
 
@@ -250,6 +257,7 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
     throw err;
   }
   revalidatePath(`/organiser/participants/${id}`);
+  revalidateTag(CERT_TAG);
   return { ok: "Saved." };
 }
 
@@ -279,6 +287,7 @@ export async function issueAll(eventId: number): Promise<FormState> {
   await requireAdmin();
   const n = await issueCertificates(eventId);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   return { ok: n ? `Generated ${n} ${n === 1 ? "certificate" : "certificates"}.` : "Everyone eligible already has a certificate." };
 }
 
@@ -287,12 +296,14 @@ export async function issueOne(participantId: number) {
   const rows = await db().query(`select event_id from participants where id=$1`, [participantId]);
   if (rows[0]) await issueCertificates(rows[0].event_id, participantId);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
 }
 
 export async function setRevoked(certificateId: string, revoked: boolean) {
   await requireAdmin();
   await db().query(`update certificates set revoked_at = case when $2 then now() else null end where id=$1`, [certificateId, revoked]);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
 }
 
 /* ---------- Email ---------- */
@@ -330,6 +341,7 @@ async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
     [results.map((r) => r.certificateId), results.map((r) => (r.ok ? "sent" : "failed")), results.map((r) => r.error ?? null)],
   );
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   const sent = results.filter((r) => r.ok).length;
   const failed = results.length - sent;
   return failed ? { error: `Sent ${sent}, ${failed} failed. ${results.find((r) => !r.ok)?.error ?? ""}` } : { ok: `Emailed ${sent} ${sent === 1 ? "person" : "people"}.` };
@@ -367,6 +379,7 @@ export async function removeParticipant(id: number): Promise<FormState> {
   const rows = await db().query(`delete from participants where id = $1 returning event_id`, [id]);
   if (rows[0]) revalidatePath(`/organiser/events/${rows[0].event_id}`);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   return rows[0] ? { ok: "Removed." } : { error: "That person was already removed." };
 }
 
@@ -383,5 +396,6 @@ export async function removeNotEligible(eventId: number): Promise<FormState> {
   );
   revalidatePath(`/organiser/events/${eventId}`);
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG);
   return { ok: rows.length ? `Removed ${rows.length} ${rows.length === 1 ? "person" : "people"}.` : "No one to remove." };
 }

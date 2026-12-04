@@ -30,6 +30,8 @@ const BLANK: EventRecord = {
   series: "",
   edition: "",
   designKey: "classic",
+  registerUrl: "",
+  promote: true,
 };
 
 const lines = (v: FormDataEntryValue | null) =>
@@ -199,6 +201,17 @@ export function EventForm({
               <small>Every approved registration, whether or not they checked in.</small>
             </label>
           </fieldset>
+          <label className="o-field o-span-2">
+            <span>Luma registration link</span>
+            <input className="o-input" type="url" name="register_url" defaultValue={e?.registerUrl} placeholder="https://luma.com/…" />
+          </label>
+          <label className="o-toggle-row o-span-2">
+            <span>
+              <strong>Show as upcoming on the certificate site</strong>
+              <small>A small card invites visitors to register on Luma, until the event date.</small>
+            </span>
+            <input type="checkbox" role="switch" className="o-switch-input" name="promote" defaultChecked={e?.promote ?? true} />
+          </label>
           <label className="o-field">
             <span>Luma event ID (optional)</span>
             <input className="o-input o-mono" name="luma_event_id" defaultValue={e?.lumaEventId ?? ""} placeholder="evt-…" />

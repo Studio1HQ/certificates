@@ -6,7 +6,7 @@ import { EventHeader } from "@/components/organiser/EventHeader";
 import { EventWorkflow, OpenImportButton } from "@/components/organiser/EventWorkflow";
 import { ActionButton } from "@/components/organiser/forms";
 import { SearchBox } from "@/components/organiser/SearchBox";
-import { attendeeFaces, getActivity, getEventSummary, listParticipants, type AttendeeFilter } from "@/lib/data";
+import { getActivity, getEventSummary, listParticipants, type AttendeeFilter } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string; page?: string; filter?: string }> };
@@ -32,11 +32,10 @@ export default async function EventPage({ params, searchParams }: Props) {
   const filter = (FILTERS.some((f) => f.key === sp.filter) ? sp.filter : "all") as AttendeeFilter;
   const page = Math.max(1, Number(sp.page) || 1);
   if (!Number.isInteger(id)) notFound();
-  const [event, list, activity, faces] = await Promise.all([
+  const [event, list, activity] = await Promise.all([
     getEventSummary(id),
     listParticipants(id, q, PER_PAGE, (page - 1) * PER_PAGE, filter),
     getActivity({ eventId: id }),
-    attendeeFaces(id, 8),
   ]);
   if (!event) notFound();
   const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
@@ -60,7 +59,6 @@ export default async function EventPage({ params, searchParams }: Props) {
         eligible={event.eligible}
         issued={event.issued}
         emailed={activity.emailed}
-        faces={faces}
         mailReady={emailConfigured()}
         importAction={importParticipants.bind(null, event.id)}
         addAction={addParticipant.bind(null, event.id)}
