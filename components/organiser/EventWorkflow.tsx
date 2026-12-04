@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import type { FormState } from "@/app/organiser/actions";
 import { ActionButton, ActionForm, FileDrop, Submit } from "@/components/organiser/forms";
 import { ROLES, ROLE_LABELS } from "@/lib/types";
-import { Avatar } from "@/components/organiser/AttendeeTable";
 
 type FormAction = (state: FormState, form: FormData) => Promise<FormState>;
 
@@ -15,7 +14,6 @@ type Props = {
   eligible: number;
   issued: number;
   emailed: number;
-  faces: string[];
   mailReady: boolean;
   importAction: FormAction;
   addAction: FormAction;
@@ -55,39 +53,32 @@ function Modal({ open, onClose, title, subtitle, children }: { open: boolean; on
   );
 }
 
-function Step({
-  index,
-  done,
-  title,
-  hint,
-  detail,
-  action,
-}: {
-  index: number;
-  done: boolean;
-  title: string;
-  hint: string;
-  detail: React.ReactNode;
-  action?: React.ReactNode;
-}) {
+function Stat({ label, value, note, due, action }: { label: string; value: number; note: string; due?: boolean; action?: React.ReactNode }) {
   return (
-    <li className={`o-wf-step${done ? " is-done" : ""}`}>
-      <div className="o-wf-top">
-        <span className="o-wf-dot" aria-hidden="true">
-          {done ? (
-            <svg viewBox="0 0 24 24">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          ) : (
-            index
-          )}
-        </span>
-        <strong>{title}</strong>
-        <span className={`o-wf-state${done ? " is-done" : ""}`}>{done ? "Done" : "To do"}</span>
-      </div>
-      <p className="o-wf-hint">{hint}</p>
-      {action ? <div className="o-wf-action">{action}</div> : null}
-    </li>
+    <div className="o-sum-item">
+      <span className="o-sum-label">{label}</span>
+      <strong className="o-sum-value">{n(value)}</strong>
+      <p className={`o-sum-note${due ? " is-due" : ""}`}>{note}</p>
+      {action ? <div className="o-sum-action">{action}</div> : null}
+    </div>
+  );
+}
+
+const ICONS = {
+  upload: "M12 15V3M7 8l5-5 5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
+  check: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  award: "M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM8.2 13.9 7 22l5-3 5 3-1.2-8.1",
+  mail: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM22 6l-10 7L2 6",
+};
+
+function Act({ icon, onClick, children, primary, disabled }: { icon: keyof typeof ICONS; onClick: () => void; children: React.ReactNode; primary?: boolean; disabled?: boolean }) {
+  return (
+    <button type="button" className={`o-btn o-sum-btn${primary ? " o-btn-primary" : ""}`} onClick={onClick} disabled={disabled}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={ICONS[icon]} />
+      </svg>
+      {children}
+    </button>
   );
 }
 
@@ -104,7 +95,7 @@ export function OpenImportButton() {
   );
 }
 
-// The event's workflow: import → footfall → generate → email, each with a clear next step.
+// The event at a glance: one row of numbers, each with the single action that moves it forward.
 export function EventWorkflow(p: Props) {
   const [modal, setModal] = useState<null | "import" | "generate" | "email">(null);
   const [tab, setTab] = useState<"file" | "one">("file");
@@ -121,95 +112,49 @@ export function EventWorkflow(p: Props) {
 
   return (
     <>
-      <section className="o-bento" aria-label="Event numbers">
-        <article className="o-bento-hero">
-          <div className="o-bento-top">
-            <span>Footfall</span>
-            {p.registered ? <em>{rate}% attended</em> : null}
-          </div>
-          <div className="o-bento-row">
-            <strong className="o-bento-big">{n(p.footfall)}</strong>
-            <div className="o-bento-faces" aria-hidden="true">
-              {p.faces.slice(0, 5).map((name, i) => (
-                <span key={name + i} className="o-face" style={{ zIndex: 10 - i }}>
-                  <Avatar name={name} size={36} />
-                </span>
-              ))}
-              {p.footfall > 5 ? <span className="o-face o-face-more">+{n(p.footfall - 5)}</span> : null}
-            </div>
-          </div>
-          <p>{p.registered ? `of ${plural(p.registered, "person", "people")} registered` : "No attendees yet"}</p>
-        </article>
-        <article className="o-bento-card">
-          <span>Registered</span>
-          <strong>{n(p.registered)}</strong>
-          <p>From the Luma guest list</p>
-        </article>
-        <article className="o-bento-card">
-          <span>Certificates issued</span>
-          <strong>{n(p.issued)}</strong>
-          <p>{due ? <em className="is-due">{n(due)} ready to generate</em> : p.issued ? "Everyone eligible has one" : "None yet"}</p>
-        </article>
-        <article className="o-bento-card">
-          <span>Emailed</span>
-          <strong>{n(p.emailed)}</strong>
-          <p>{p.mailReady ? (unsent ? `${n(unsent)} not emailed yet` : "Everyone has their link") : "Email isn't set up yet"}</p>
-        </article>
-      </section>
-
-      <ol className="o-wf">
-        <Step
-          index={1}
-          done={p.registered > 0}
-          title="Attendees"
-          hint="Upload the Luma export, or add people one by one."
-          detail={p.registered ? `${plural(p.registered, "person", "people")} registered` : "Import your Luma guest list"}
+      <section className="o-sum" aria-label="Event progress">
+        <Stat
+          label="Registered"
+          value={p.registered}
+          note={p.registered ? "From the Luma guest list" : "No attendees yet"}
           action={
-            <button type="button" className="o-btn o-btn-sm" onClick={() => setModal("import")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15V3M7 8l5-5 5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              </svg>
-              Import
-            </button>
+            <Act icon="upload" onClick={() => setModal("import")}>
+              Import attendees
+            </Act>
           }
         />
-        <Step
-          index={2}
-          done={p.footfall > 0}
-          title="Footfall"
+        <Stat
+          label="Attended"
+          value={p.footfall}
+          note={p.registered ? `${rate}% of registered` : "From Luma check-ins"}
           action={
-            <button type="button" className="o-btn o-btn-sm" onClick={() => setModal("import")}>
+            <Act icon="check" onClick={() => setModal("import")}>
               Import check-ins
-            </button>
+            </Act>
           }
-          hint="From Luma check-ins, or switch it on in the table."
-          detail={p.registered ? `${n(p.footfall)} checked in${p.registered ? ` · ${rate}%` : ""}` : "Check-ins come from the import or the table"}
         />
-        <Step
-          index={3}
-          done={p.issued > 0 && due === 0}
-          title="Certificates"
-          hint="A verifiable certificate for everyone who attended."
-          detail={due ? `${plural(due, "certificate", "certificates")} ready to generate` : p.issued ? `${n(p.issued)} issued` : "Generated for everyone who qualifies"}
+        <Stat
+          label="Certificates"
+          value={p.issued}
+          note={due ? `${n(due)} ready to generate` : p.issued ? "Everyone eligible has one" : "None yet"}
+          due={due > 0}
           action={
-            <button type="button" className={`o-btn o-btn-sm${due ? " o-btn-primary" : ""}`} onClick={() => setModal("generate")} disabled={!due}>
+            <Act icon="award" primary={due > 0} disabled={!due} onClick={() => setModal("generate")}>
               {due ? `Generate ${n(due)}` : "All generated"}
-            </button>
+            </Act>
           }
         />
-        <Step
-          index={4}
-          done={p.issued > 0 && unsent === 0}
-          title="Email"
-          hint={p.mailReady ? "Sends each person a link to their certificate." : "Email isn't set up yet. Attendees can still find theirs on the site."}
-          detail={!p.mailReady ? "Email isn't set up yet" : unsent ? `${plural(unsent, "person", "people")} not emailed yet` : p.emailed ? "Everyone has their link" : "Send each person their link"}
+        <Stat
+          label="Emailed"
+          value={p.emailed}
+          note={!p.mailReady ? "Email isn't set up" : unsent ? `${n(unsent)} not emailed yet` : p.emailed ? "Everyone has their link" : "Nothing to send yet"}
           action={
-            <button type="button" className="o-btn o-btn-sm" onClick={() => setModal("email")} disabled={!p.issued}>
+            <Act icon="mail" disabled={!p.issued} onClick={() => setModal("email")}>
               {unsent && p.mailReady ? `Email ${n(unsent)}` : "Email certificates"}
-            </button>
+            </Act>
           }
         />
-      </ol>
+      </section>
 
       <Modal open={modal === "import"} onClose={close} title="Import attendees" subtitle="Add people to this event. Re-importing updates existing people; nobody is duplicated.">
         <div className="o-seg" role="tablist">

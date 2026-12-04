@@ -10,9 +10,8 @@ uniform vec2 r;
 uniform float t;
 uniform float dark;
 
-// Soft, slowly drifting light: three large gaussian glows in Studio1 tones, with fine grain.
+// Soft, slowly drifting light: three large, faint gaussian glows in Studio1 tones.
 float glow(vec2 p, vec2 c, float size){ vec2 d = p - c; return exp(-dot(d, d) / (size * size)); }
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 
 void main(){
   vec2 uv = gl_FragCoord.xy / r;
@@ -35,8 +34,7 @@ void main(){
   vec3 col = (orange * g1 * 0.75 + peach * g2 + rose * g3 * 0.8) / max(0.0001, g1 * 0.75 + g2 + g3 * 0.8);
   float a = clamp(g1 * 0.55 + g2 * 0.6 + g3 * 0.45, 0.0, 1.0);
   a *= smoothstep(0.0, 0.55, uv.y);
-  a *= mix(0.5, 0.42, dark);
-  a *= 0.94 + 0.06 * hash(gl_FragCoord.xy + floor(t * 12.0));
+  a *= mix(0.22, 0.26, dark);
   gl_FragColor = vec4(col * a, a);
 }`;
 

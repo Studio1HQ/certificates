@@ -72,7 +72,7 @@ export default async function CertificatePage({ params }: Props) {
           <Brand label="Studio1 Certification" />
         </SecretLogo>
         <div className="verify-nav-actions">
-          <Link href="/" className="verify-nav-link">
+          <Link href="/" className="btn-primary verify-nav-link">
             Find another certificate
           </Link>
           <ThemeToggle />
