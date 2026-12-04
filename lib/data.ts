@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 import type { CertificateRecord, DesignInfo, EventRecord, Role } from "@/lib/types";
 
@@ -11,7 +12,7 @@ type Row = Record<string, any>;
 const EVENT_COLUMNS = `
   e.id, e.slug, e.name, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.partner,
   e.tagline, e.summary, e.description, e.hosts, e.sessions, e.partners, e.luma_event_id,
-  e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos, e.series, e.edition, e.design_key`;
+  e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos, e.series, e.edition, e.design_key, e.register_url, e.promote`;
 
 // Whether participant "p" of event "e" qualifies for a certificate.
 export const ELIGIBLE = `(p.role <> 'participant' or p.checked_in
@@ -42,10 +43,20 @@ export function toEvent(r: Row): EventRecord {
     series: r.series ?? "",
     edition: r.edition ?? "",
     designKey: r.design_key ?? "classic",
+    registerUrl: r.register_url ?? "",
+    promote: r.promote ?? true,
   };
 }
 
-export const getCertificate = cache(async function getCertificate(id: string): Promise<CertificateRecord | null> {
+export const CERT_TAG = "certificates";
+
+export const getCertificate = cache((id: string) => cachedCertificate(decodeURIComponent(id).trim().toUpperCase()));
+
+// Certificates are read far more often than they change, so their pages come from a cache
+// that organiser actions clear (revalidateTag(CERT_TAG)).
+const cachedCertificate = unstable_cache((id: string) => loadCertificate(id), ["certificate"], { tags: [CERT_TAG], revalidate: 600 });
+
+async function loadCertificate(id: string): Promise<CertificateRecord | null> {
   const key = decodeURIComponent(id).trim().toUpperCase();
   if (!/^S1-\d{4}-\d{1,6}$/.test(key)) return null;
   const rows = await db().query(
@@ -68,7 +79,7 @@ export const getCertificate = cache(async function getCertificate(id: string): P
     verificationHash: r.verification_hash ?? "",
     event: toEvent(r),
   };
-});
+}
 
 // Issues certificates, in one statement, to eligible participants of an event who don't have one.
 // Pass participantId to issue to one person only. IDs run per year: S1-2026-0001, S1-2026-0002…
@@ -326,3 +337,59 @@ export async function listDesigns(): Promise<DesignInfo[]> {
   );
   return rows.map((r) => ({ key: r.key, name: r.name, description: r.description, events: r.events }));
 }
+
+/* ---------- Upcoming event card ---------- */
+
+export type Promo = { id: number; title: string; date: string; venue: string; url: string; logo: string; partner: string };
+
+// The next upcoming event with a Luma link, for the card on the certificate site.
+export const nextPromo = unstable_cache(
+  async (): Promise<Promo | null> => {
+    const rows = await db().query(
+      `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.register_url, e.partners, e.partner
+         from events e
+        where e.promote and e.register_url <> ''
+          and (e.starts_on is null or e.starts_on >= (now() at time zone 'Asia/Kolkata')::date)
+        order by e.starts_on nulls last
+        limit 1`,
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      title: r.edition ? `${r.name} · ${r.edition}` : r.name,
+      date: r.starts_on ?? "",
+      venue: r.venue ?? "",
+      url: r.register_url,
+      logo: (r.partners?.[0]?.logo as string) ?? "",
+      partner: r.partner ?? "",
+    };
+  },
+  ["next-promo"],
+  { tags: [CERT_TAG], revalidate: 600 },
+);
+
+export type PublicEvent = { name: string; date: string; venue: string; url: string; partner: string; kind: string };
+
+// Upcoming events, for structured data on the home page (search and answer engines).
+export const upcomingEvents = unstable_cache(
+  async (): Promise<PublicEvent[]> => {
+    const rows = await db().query(
+      `select e.name, e.edition, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.register_url, e.partner
+         from events e
+        where e.starts_on >= (now() at time zone 'Asia/Kolkata')::date
+        order by e.starts_on
+        limit 12`,
+    );
+    return rows.map((r) => ({
+      name: r.edition ? `${r.name} · ${r.edition}` : r.name,
+      date: r.starts_on,
+      venue: r.venue ?? "",
+      url: r.register_url ?? "",
+      partner: r.partner ?? "",
+      kind: r.kind,
+    }));
+  },
+  ["upcoming-events"],
+  { tags: ["certificates"], revalidate: 600 },
+);
