@@ -3424,3 +3424,13 @@ html[data-o-theme="dark"] .o-app .o-btn-white { color: #ededed; }
 html[data-o-theme="dark"] .o-app .o-btn-white:hover:not(:disabled) { background: #333333; }
 html[data-o-theme="dark"] .o-app .o-btn-outline-danger { color: #f87171; }
 html[data-o-theme="dark"] .o-app .o-btn-outline-danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.1); border-color: rgba(248, 113, 113, 0.3); }
+/* Tabs: compact segmented control, active tab gets a soft fill (no underline) */
+.o-app .o-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; background: #f2f2f2; max-width: 100%; }
+.o-app .o-tab { height: 28px; padding: 0 12px; border-radius: 7px; color: #6e6e6e; font-size: 13px; font-weight: 500; transition: background 0.15s ease, color 0.15s ease; }
+.o-app .o-tab:hover { color: #171717; }
+.o-app .o-tab.is-active { background: #ffffff; color: #171717; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.04); }
+.o-app .o-tab.is-active::after { display: none; }
+html[data-o-theme="dark"] .o-app .o-tabs { background: #262626; }
+html[data-o-theme="dark"] .o-app .o-tab { color: #a3a3a3; }
+html[data-o-theme="dark"] .o-app .o-tab:hover { color: #ededed; }
+html[data-o-theme="dark"] .o-app .o-tab.is-active { background: #363636; color: #ededed; box-shadow: none; }
