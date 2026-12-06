@@ -340,32 +340,47 @@ export async function listDesigns(): Promise<DesignInfo[]> {
 
 /* ---------- Upcoming event card ---------- */
 
-export type Promo = { id: number; title: string; date: string; venue: string; url: string; logo: string; partner: string };
+export type Promo = { id: number; title: string; name: string; edition: string; date: string; venue: string; url: string; logo: string; partner: string };
 
-// The next upcoming event with a Luma link, for the card on the certificate site.
+// The next upcoming event, for the card on the certificate site. Events with a Luma link come first;
+// if none has one, the next event still shows (without a Register button). If the promotion columns
+// aren't in the database yet (migration 008 not run), fall back to the plain next event.
 export const nextPromo = unstable_cache(
   async (): Promise<Promo | null> => {
-    const rows = await db().query(
-      `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.register_url, e.partners, e.partner
-         from events e
-        where e.promote and e.register_url <> ''
-          and (e.starts_on is null or e.starts_on >= (now() at time zone 'Asia/Kolkata')::date)
-        order by e.starts_on nulls last
-        limit 1`,
-    );
+    const today = `(now() at time zone 'Asia/Kolkata')::date`;
+    let rows: Record<string, any>[];
+    try {
+      rows = await db().query(
+        `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.register_url, e.partners, e.partner
+           from events e
+          where e.promote and e.starts_on >= ${today}
+          order by (e.register_url = '') , e.starts_on
+          limit 1`,
+      );
+    } catch {
+      rows = await db().query(
+        `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, '' as register_url, e.partners, e.partner
+           from events e
+          where e.starts_on >= ${today}
+          order by e.starts_on
+          limit 1`,
+      );
+    }
     const r = rows[0];
     if (!r) return null;
     return {
       id: r.id,
       title: r.edition ? `${r.name} · ${r.edition}` : r.name,
+      name: r.name,
+      edition: r.edition ?? "",
       date: r.starts_on ?? "",
       venue: r.venue ?? "",
-      url: r.register_url,
+      url: r.register_url ?? "",
       logo: (r.partners?.[0]?.logo as string) ?? "",
       partner: r.partner ?? "",
     };
   },
-  ["next-promo"],
+  ["next-promo-v2"],
   { tags: [CERT_TAG], revalidate: 600 },
 );
 

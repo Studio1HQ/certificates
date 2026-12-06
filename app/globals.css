@@ -3247,8 +3247,10 @@ body:has(.home-glow) { overflow-x: hidden; }
 .home-hero { position: relative; min-height: 100svh; }
 .home-lede { width: min(280px, 100%); margin: 14px auto 0; font-size: 12px; font-weight: 400; line-height: 1.55; letter-spacing: 0; color: #8a8a93; text-align: center; white-space: nowrap; }
 /* Home is a single screen: no scrollbar. */
-html:has(.home-page), body:has(.home-page) { height: 100%; overflow: hidden; }
-.home-page { min-height: 100svh; height: 100svh; }
+/* Fits on one screen; if the results need more room (phones, several certificates), it still scrolls, without a visible scrollbar. */
+html:has(.home-page) { scrollbar-width: none; }
+html:has(.home-page)::-webkit-scrollbar { display: none; }
+.home-page { min-height: 100svh; }
 .home-more { position: absolute; bottom: 28px; left: 50%; display: inline-flex; align-items: center; gap: 6px; transform: translateX(-50%); color: #a1a1aa; font-size: 13px; text-decoration: none; transition: color 0.2s ease; }
 .home-more:hover { color: #18181b; }
 .home-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; animation: nudge 2.4s ease-in-out infinite; }
@@ -3285,30 +3287,83 @@ html[data-o-theme="dark"] .home-foot { border-color: #2e2e34; }
 html[data-o-theme="dark"] .home-more:hover,
 html[data-o-theme="dark"] .home-foot a:hover { color: #ffffff; }
 
-/* ===== Upcoming event card (bottom-left) ===== */
-.promo { position: fixed; left: 24px; bottom: 24px; z-index: 60; width: min(360px, calc(100vw - 32px)); filter: drop-shadow(0 24px 40px rgba(17, 17, 17, 0.18)); opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+/* ===== Upcoming event ticket (bottom-left) ===== */
+.promo { --paper: #f6f1e7; --ink: #1c1917; --stub: 112px; --orange: linear-gradient(165deg, #fb923c 0%, #f97316 40%, #ea580c 100%); position: fixed; left: 24px; bottom: 24px; z-index: 60; width: min(396px, calc(100vw - 40px)); opacity: 0; transform: translateY(16px); pointer-events: none; transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .promo.is-shown { opacity: 1; transform: none; pointer-events: auto; }
-.promo-tab { width: 62%; height: 14px; background: #ffffff; border-radius: 4px 4px 0 0; }
-.promo-body { padding: 18px 18px 18px 20px; background: #ffffff; border-radius: 0 6px 6px 6px; }
-.promo-top { display: flex; align-items: center; gap: 8px; }
-.promo-eyebrow { margin: 0; font-size: 11.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: #8a8a93; }
-.promo-luma { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700; letter-spacing: -0.03em; color: #18181b; }
-.promo-luma img { width: 18px; height: 18px; border-radius: 4px; }
-.promo-close { display: grid; place-items: center; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #a1a1aa; }
-.promo-close:hover { background: #f4f4f5; color: #18181b; }
-.promo-close svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.promo-main { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-.promo-logo { display: grid; place-items: center; width: 52px; height: 52px; flex: none; padding: 6px; border: 1px solid #ececee; border-radius: 10px; background: #ffffff; }
-.promo-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.promo-text { min-width: 0; }
-.promo-title { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; text-transform: uppercase; color: #0b0f1a; }
-.promo-meta { margin: 4px 0 0; font-size: 12.5px; color: #71717a; }
-.promo-cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 42px; margin-top: 16px; background: #0b0f1a; color: #ffffff; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; border-radius: 4px; transition: background 0.2s ease; }
-.promo-cta:hover { background: #1f2937; }
-.promo-cta svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-html[data-o-theme="dark"] .promo { filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.5)); }
-@media (max-width: 560px) { .promo { left: 16px; right: 16px; bottom: 16px; width: auto; } }
-
+/* The whole ticket is painted as ONE surface (paper, orange stub, perforation), and one mask cuts the serrated
+   left edge and the two notches. With no separate pieces butting together, no hairline can appear at any zoom. */
+.tk {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--stub); border-radius: 0 10px 10px 0;
+  background: radial-gradient(circle 1.6px, var(--paper) 90%, #0000 100%) calc(100% - var(--stub) + 2px) 2px / 4px 6px repeat-y, var(--orange) 100% 0 / var(--stub) 100% no-repeat, var(--paper);
+  -webkit-mask: radial-gradient(circle 8px at calc(100% - var(--stub)) 0, #0000 96%, #000 100%), radial-gradient(circle 8px at calc(100% - var(--stub)) 100%, #0000 96%, #000 100%), linear-gradient(#000 0 0) 5px 0 / 100% 100% no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 0 / 5px 7px repeat-y; -webkit-mask-composite: source-in, source-in, source-over;
+  mask: radial-gradient(circle 8px at calc(100% - var(--stub)) 0, #0000 96%, #000 100%), radial-gradient(circle 8px at calc(100% - var(--stub)) 100%, #0000 96%, #000 100%), linear-gradient(#000 0 0) 5px 0 / 100% 100% no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 0 / 5px 7px repeat-y; mask-composite: intersect, intersect, add;
+}
+.tk-body { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 14px 22px 12px 21px; color: var(--ink); }
+.tk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tk-pill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 9px 0 4px; border: 1px solid rgba(194, 65, 12, 0.7); border-radius: 999px; font-size: 8.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #c2410c; }
+.tk-pill svg { display: block; width: 13px; height: 13px; flex: none; }
+.tk-logo { display: block; flex: none; width: auto; max-width: 76px; height: 36px; object-fit: contain; }
+.tk-title { margin: 8px 0 0; font-size: 19px; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; text-transform: uppercase; color: var(--ink); }
+.tk-sub { margin: 5px 0 0; font-size: 11.5px; line-height: 1.4; color: #57534e; }
+.tk-foot { margin-top: auto; padding-top: 10px; font-size: 11.5px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.tk-stub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 14px 8px 14px 10px; color: #ffffff; text-align: center; text-decoration: none; cursor: pointer; transform-origin: 0 100%; }
+.tk-admit { font-size: 9px; font-weight: 700; line-height: 1; letter-spacing: 0.18em; text-transform: uppercase; }
+.tk-qr { display: block; width: 76px; height: 76px; padding: 6px; border-radius: 9px; background: #ffffff; }
+.tk-qr img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.tk-qr.is-soon img { filter: blur(2px); opacity: 0.55; }
+.tk-reg { display: inline-flex; align-items: baseline; justify-content: center; gap: 4px; font-size: 9px; font-weight: 500; line-height: 1; color: #ffffff; white-space: nowrap; }
+.tk-luma { display: block; flex: none; width: auto; height: 10px; color: #ffffff; }
+.tk-close { position: absolute; top: -9px; right: -9px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #1c1917; color: #ffffff; transition: background 0.15s ease, transform 0.1s ease, opacity 0.2s ease; }
+.tk-close:hover { background: #000000; }
+.tk-close:active { transform: scale(0.86); }
+.tk-close:focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
+.tk-close svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* Tear-off (live link): the ticket splits into two pieces along the perforation; both torn edges turn ragged,
+   the stub tugs, rips free and falls away, the ticket recoils; then Luma opens. */
+.promo.is-torn .tk { background: none; -webkit-mask: none; mask: none; }
+.promo.is-torn .tk-body {
+  background: var(--paper);
+  -webkit-mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 4px) 100% no-repeat, conic-gradient(from 225deg at 100% 50%, #000 90deg, #0000 0) 100% 2px / 4px 5px repeat-y;
+  mask: linear-gradient(#000 0 0) 0 0 / calc(100% - 4px) 100% no-repeat, conic-gradient(from 225deg at 100% 50%, #000 90deg, #0000 0) 100% 2px / 4px 5px repeat-y;
+  animation: tk-recoil 0.4s ease-out;
+}
+.promo.is-torn .tk-stub {
+  border-radius: 0 10px 10px 0; background: var(--orange);
+  -webkit-mask: linear-gradient(#000 0 0) 4px 0 / 100% 100% no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 0 / 4px 5px repeat-y;
+  mask: linear-gradient(#000 0 0) 4px 0 / 100% 100% no-repeat, conic-gradient(from 45deg at 0 50%, #000 90deg, #0000 0) 0 0 / 4px 5px repeat-y;
+  animation: tk-rip 0.62s cubic-bezier(0.45, 0, 0.7, 0.2) forwards;
+}
+.promo.is-torn .tk-close { opacity: 0; }
+@keyframes tk-rip {
+  0% { transform: none; }
+  12% { transform: translate(3px, -2px) rotate(-2deg); }
+  24% { transform: translate(6px, 0) rotate(3deg); }
+  100% { transform: translate(46px, 120px) rotate(28deg); opacity: 0; }
+}
+@keyframes tk-recoil {
+  0% { transform: none; }
+  25% { transform: translateX(-3px) rotate(-0.4deg); }
+  60% { transform: translateX(1px); }
+  100% { transform: none; }
+}
+/* Before registration opens the perforation holds: the whole ticket gives a short tug. */
+.promo.is-tug .tk { animation: tk-tug 0.42s cubic-bezier(0.36, 0, 0.2, 1); transform-origin: 0 100%; }
+@keyframes tk-tug {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(3px) rotate(0.8deg); }
+  55% { transform: translateX(-1px) rotate(-0.3deg); }
+  80% { transform: translateX(1px); }
+}
+@media (max-width: 560px) {
+  .promo { --stub: 104px; left: 16px; bottom: max(12px, env(safe-area-inset-bottom)); width: min(352px, calc(100vw - 28px)); }
+  .tk-reg { font-size: 8.5px; }
+  .tk-luma { height: 9px; }
+  .tk-body { padding: 12px 18px 10px 18px; }
+  .tk-title { font-size: 16px; }
+  .tk-logo { max-width: 60px; height: 30px; }
+  .tk-qr { width: 64px; height: 64px; padding: 5px; }
+}
+@media (prefers-reduced-motion: reduce) { .promo, .promo.is-shown { transition: opacity 0.2s ease; transform: none; } .promo.is-torn .tk-stub, .promo.is-tug .tk, .promo.is-torn .tk-body { animation-duration: 0.01s; } }
 /* ===== Dashboard loading screen ===== */
 .o-loading { position: relative; display: flex; flex-direction: column; gap: 14px; }
 .o-loading-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 80; height: 2px; background: linear-gradient(90deg, transparent, #f97316, transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: bar 1s ease-in-out infinite; }
