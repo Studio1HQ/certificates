@@ -15,8 +15,10 @@ const EVENT_COLUMNS = `
   e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos, e.series, e.edition, e.design_key, e.register_url, e.promote`;
 
 // Whether participant "p" of event "e" qualifies for a certificate.
-export const ELIGIBLE = `(p.role <> 'participant' or p.checked_in
-  or (e.eligibility = 'registered' and coalesce(p.approval_status, 'approved') = 'approved'))`;
+// Buildathon gives no certificates to judges.
+export const ELIGIBLE = `(not (p.role = 'judge' and e.design_key = 'buildathon')
+  and (p.role <> 'participant' or p.checked_in
+  or (e.eligibility = 'registered' and coalesce(p.approval_status, 'approved') = 'approved')))`;
 
 export function toEvent(r: Row): EventRecord {
   return {
@@ -151,8 +153,8 @@ export type EventSummary = EventRecord & { participants: number; eligible: numbe
 export const listEvents = cache(async function listEvents(): Promise<EventSummary[]> {
   const rows = await db().query(
     `select ${EVENT_COLUMNS},
-            count(p.id)::int as participants,
-            count(p.id) filter (where p.checked_in)::int as checked_in,
+            count(distinct p.email)::int as participants,
+            count(distinct p.email) filter (where p.checked_in)::int as checked_in,
             count(p.id) filter (where ${ELIGIBLE})::int as eligible,
             count(c.id)::int as issued
        from events e

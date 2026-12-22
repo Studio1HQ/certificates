@@ -184,15 +184,14 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
   const source = parsed.format === "luma" ? "csv" : "csv";
   const rows = await db().query(
     `insert into participants (event_id, email, name, checked_in, approval_status, luma_guest_id, role, award, source)
-     select $1, t.email, t.name, t.checked_in, t.approval_status, t.luma_guest_id, coalesce(t.role, 'participant'), t.award, $10
+     select $1, t.email, t.name, t.checked_in, t.approval_status, t.luma_guest_id, coalesce(t.role, 'participant'), t.award, $9
        from unnest($2::text[], $3::text[], $4::bool[], $5::text[], $6::text[], $7::text[], $8::text[])
          as t(email, name, checked_in, approval_status, luma_guest_id, role, award)
-     on conflict (event_id, email) do update set
+     on conflict (event_id, email, role) do update set
        name = excluded.name,
        checked_in = participants.checked_in or excluded.checked_in,
        approval_status = coalesce(excluded.approval_status, participants.approval_status),
        luma_guest_id = coalesce(excluded.luma_guest_id, participants.luma_guest_id),
-       role = case when $9 then excluded.role else participants.role end,
        award = coalesce(excluded.award, participants.award),
        updated_at = now()
      returning (xmax = 0) as inserted`,
@@ -205,7 +204,6 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
       r.map((x) => x.lumaGuestId),
       r.map((x) => x.role),
       r.map((x) => x.award),
-      r.some((x) => x.role),
       source,
     ],
   );
@@ -233,7 +231,7 @@ export async function addParticipant(eventId: number, _: FormState, form: FormDa
       [eventId, email, name, role, str(form, "award") || null],
     );
   } catch (err) {
-    if (String(err).includes("participants_event_id_email_key")) return { error: "That email is already on this event." };
+    if (String(err).includes("participants_event_email_role_key")) return { error: "That email already has this role on this event." };
     throw err;
   }
   revalidatePath(`/organiser/events/${eventId}`);
@@ -257,7 +255,7 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
     await db().query(`update certificates set name=$2 where participant_id=$1`, [id, name]);
     revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
   } catch (err) {
-    if (String(err).includes("participants_event_id_email_key")) return { error: "Another person on this event has that email." };
+    if (String(err).includes("participants_event_email_role_key")) return { error: "That email already has this role on this event." };
     throw err;
   }
   revalidatePath(`/organiser/participants/${id}`);
@@ -268,8 +266,13 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
 export async function setRole(id: number, role: Role) {
   await requireAdmin();
   if (!ROLES.includes(role)) return;
-  const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
-  revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  try {
+    const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
+    revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  } catch (err) {
+    // The same email already has that role on this event: keep both rows as they are.
+    if (!String(err).includes("participants_event_email_role_key")) throw err;
+  }
 }
 
 export async function setCheckedIn(id: number, checkedIn: boolean) {
