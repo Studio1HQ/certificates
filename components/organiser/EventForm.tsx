@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { saveEvent } from "@/app/organiser/actions";
 import { CertificatePreview, type PreviewPerson } from "@/components/organiser/CertificatePreview";
 import { Message, Submit } from "@/components/organiser/forms";
-import { EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
+import { DESIGNS, EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
 
 const BLANK: EventRecord = {
   id: 0,
@@ -12,6 +12,7 @@ const BLANK: EventRecord = {
   name: "",
   kind: "session",
   startsOn: "",
+  endsOn: "",
   venue: "",
   partner: "",
   tagline: "",
@@ -49,6 +50,7 @@ function readDraft(form: HTMLFormElement, base: EventRecord): EventRecord {
     name: str("name"),
     kind: (str("kind") || "session") as EventKind,
     startsOn: str("starts_on"),
+    endsOn: str("ends_on"),
     venue: str("venue"),
     partner: str("partner"),
     tagline: str("tagline"),
@@ -118,6 +120,20 @@ export function EventForm({
           <label className="o-field">
             <span>Date (optional)</span>
             <input className="o-input" type="date" name="starts_on" defaultValue={e?.startsOn} />
+          </label>
+          <label className="o-field">
+            <span>End date (multi-day events)</span>
+            <input className="o-input" type="date" name="ends_on" defaultValue={e?.endsOn} />
+          </label>
+          <label className="o-field">
+            <span>Certificate design</span>
+            <select className="o-select" name="design_key" defaultValue={e?.designKey ?? "classic"}>
+              {DESIGNS.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="o-field">
             <span>Venue</span>
@@ -208,7 +224,7 @@ export function EventForm({
           <label className="o-toggle-row o-span-2">
             <span>
               <strong>Show as upcoming on the certificate site</strong>
-              <small>A small card invites visitors to register on Luma, until the event date.</small>
+              <small>A ticket on the home page invites visitors to the event, until it ends. While a multi-day event is running it reads &ldquo;Happening now&rdquo;.</small>
             </span>
             <input type="checkbox" role="switch" className="o-switch-input" name="promote" defaultChecked={e?.promote ?? true} />
           </label>

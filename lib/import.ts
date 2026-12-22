@@ -57,6 +57,13 @@ export function tidyName(raw: string) {
   return name;
 }
 
+// Spellings organisers use in a role column: "Top 25", "Finalist", "Runner up", "Winner"…
+const ROLE_ALIASES: Record<string, Role> = { top_25: "finalist", top25: "finalist", top_25_finalist: "finalist", finalists: "finalist", runnerup: "runner_up", runners_up: "runner_up", organiser: "organizer" };
+function roleAlias(raw: string) {
+  const k = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return ROLE_ALIASES[k] ?? k;
+}
+
 const TRUE = new Set(["true", "yes", "y", "1", "checked in", "checked_in"]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -91,7 +98,7 @@ export function mapTable(table: string[][]): ParsedImport {
     }
     const checkedRaw = get(iChecked);
     const checkedIn = iChecked >= 0 && checkedRaw !== "" && (h[iChecked] === "checked_in_at" || h[iChecked] === "check_in_time" || TRUE.has(checkedRaw.toLowerCase()));
-    const roleRaw = get(iRole).toLowerCase().replace(/[\s-]+/g, "_");
+    const roleRaw = roleAlias(get(iRole));
     seen.set(email, {
       email,
       name,

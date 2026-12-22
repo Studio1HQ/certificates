@@ -10,13 +10,15 @@ type Row = Record<string, any>;
 
 // Columns selected wherever an event is read, aliased "e".
 const EVENT_COLUMNS = `
-  e.id, e.slug, e.name, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.partner,
+  e.id, e.slug, e.name, e.kind, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, to_char(e.ends_on, 'YYYY-MM-DD') as ends_on, e.venue, e.partner,
   e.tagline, e.summary, e.description, e.hosts, e.sessions, e.partners, e.luma_event_id,
   e.eligibility, e.published, e.email_subject, e.email_message, e.template_id, e.show_partner_logos, e.series, e.edition, e.design_key, e.register_url, e.promote`;
 
 // Whether participant "p" of event "e" qualifies for a certificate.
-export const ELIGIBLE = `(p.role <> 'participant' or p.checked_in
-  or (e.eligibility = 'registered' and coalesce(p.approval_status, 'approved') = 'approved'))`;
+// Buildathon gives no certificates to judges.
+export const ELIGIBLE = `(not (p.role = 'judge' and e.design_key = 'buildathon')
+  and (p.role <> 'participant' or p.checked_in
+  or (e.eligibility = 'registered' and coalesce(p.approval_status, 'approved') = 'approved')))`;
 
 export function toEvent(r: Row): EventRecord {
   return {
@@ -25,6 +27,7 @@ export function toEvent(r: Row): EventRecord {
     name: r.name,
     kind: r.kind,
     startsOn: r.starts_on ?? "",
+    endsOn: r.ends_on ?? "",
     venue: r.venue,
     partner: r.partner,
     tagline: r.tagline,
@@ -150,8 +153,8 @@ export type EventSummary = EventRecord & { participants: number; eligible: numbe
 export const listEvents = cache(async function listEvents(): Promise<EventSummary[]> {
   const rows = await db().query(
     `select ${EVENT_COLUMNS},
-            count(p.id)::int as participants,
-            count(p.id) filter (where p.checked_in)::int as checked_in,
+            count(distinct p.email)::int as participants,
+            count(distinct p.email) filter (where p.checked_in)::int as checked_in,
             count(p.id) filter (where ${ELIGIBLE})::int as eligible,
             count(c.id)::int as issued
        from events e
@@ -340,16 +343,28 @@ export async function listDesigns(): Promise<DesignInfo[]> {
 
 /* ---------- Upcoming event card ---------- */
 
-export type Promo = { id: number; title: string; name: string; edition: string; date: string; venue: string; url: string; logo: string; partner: string };
+// live: a multi-day event that has started and not yet ended (the ticket reads "Happening now").
+export type Promo = { id: number; title: string; name: string; edition: string; date: string; endDate: string; live: boolean; venue: string; url: string; logo: string; partner: string };
 
 // The next upcoming event, for the card on the certificate site. Events with a Luma link come first;
-// if none has one, the next event still shows (without a Register button). If the promotion columns
-// aren't in the database yet (migration 008 not run), fall back to the plain next event.
+// if none has one, the next event still shows (without a Register button). A multi-day event stays
+// until its end date. If the newer columns aren't in the database yet, fall back to the plain next event.
 export const nextPromo = unstable_cache(
   async (): Promise<Promo | null> => {
     const today = `(now() at time zone 'Asia/Kolkata')::date`;
-    let rows: Record<string, any>[];
+    let rows: Record<string, any>[] | null = null;
     try {
+      rows = await db().query(
+        `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, to_char(e.ends_on, 'YYYY-MM-DD') as ends_on,
+                (e.starts_on <= ${today}) as live, e.venue, e.register_url, e.partners, e.partner
+           from events e
+          where e.promote and coalesce(e.ends_on, e.starts_on) >= ${today}
+          order by (e.register_url = '') , e.starts_on
+          limit 1`,
+      );
+    } catch {}
+    // Before migration 009 (no ends_on), or 008 (no promote): the plain next event.
+    if (!rows) try {
       rows = await db().query(
         `select e.id, e.name, e.edition, to_char(e.starts_on, 'YYYY-MM-DD') as starts_on, e.venue, e.register_url, e.partners, e.partner
            from events e
@@ -374,13 +389,15 @@ export const nextPromo = unstable_cache(
       name: r.name,
       edition: r.edition ?? "",
       date: r.starts_on ?? "",
+      endDate: r.ends_on ?? "",
+      live: Boolean(r.live) && Boolean(r.ends_on),
       venue: r.venue ?? "",
       url: r.register_url ?? "",
       logo: (r.partners?.[0]?.logo as string) ?? "",
       partner: r.partner ?? "",
     };
   },
-  ["next-promo-v2"],
+  ["next-promo-v3"],
   { tags: [CERT_TAG], revalidate: 600 },
 );
 

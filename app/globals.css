@@ -3313,6 +3313,7 @@ html[data-o-theme="dark"] .home-foot a:hover { color: #ffffff; }
 .tk-qr.is-soon img { filter: blur(2px); opacity: 0.55; }
 .tk-reg { display: inline-flex; align-items: baseline; justify-content: center; gap: 4px; font-size: 9px; font-weight: 500; line-height: 1; color: #ffffff; white-space: nowrap; }
 .tk-luma { display: block; flex: none; width: auto; height: 10px; color: #ffffff; }
+.tk-host { font-weight: 700; letter-spacing: -0.01em; }
 .tk-close { position: absolute; top: -9px; right: -9px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #1c1917; color: #ffffff; transition: background 0.15s ease, transform 0.1s ease, opacity 0.2s ease; }
 .tk-close:hover { background: #000000; }
 .tk-close:active { transform: scale(0.86); }
@@ -3489,3 +3490,55 @@ html[data-o-theme="dark"] .o-app .o-tabs { background: #262626; }
 html[data-o-theme="dark"] .o-app .o-tab { color: #a3a3a3; }
 html[data-o-theme="dark"] .o-app .o-tab:hover { color: #ededed; }
 html[data-o-theme="dark"] .o-app .o-tab.is-active { background: #363636; color: #ededed; box-shadow: none; }
+
+/* ---------- Buildathon design (events with design "buildathon") ---------- */
+
+.cert.bx { background: #fbf6ee; color: #17110c; font-family: var(--font-geist), sans-serif; }
+.bx p { margin: 0; }
+.bx-panel {
+  position: relative; width: 35cqw; height: 100%; flex: none; overflow: hidden; color: #fff;
+  background: radial-gradient(130% 90% at 0% 0%, #ee6a28 0%, #dc551b 45%, #c24512 80%, #a83a0d 100%);
+}
+.bx-panel > * { position: absolute; }
+.bx-contour { inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.15; pointer-events: none; }
+.bx-grain { inset: 0; background: url("/buildathon/grain.png") top left / 256px 256px repeat; mix-blend-mode: overlay; opacity: 0.2; pointer-events: none; }
+.bx-memorial { left: 0; bottom: 0; width: 100%; height: auto; pointer-events: none; }
+
+.bx-mark { top: 4.8cqw; left: 4.6cqw; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; }
+.bx-word { margin-left: -0.04em; font-size: 4.6cqw; line-height: 0.8; letter-spacing: -0.05em; color: #fff; text-shadow: 0 0.08cqw 0.3cqw rgba(90, 25, 0, 0.25); white-space: nowrap; }
+.bx-px { font-family: var(--font-pixel), monospace; font-size: 1.04em; font-weight: 500; letter-spacing: -0.02em; }
+.bx-by { display: inline-flex; align-items: center; gap: 0.55cqw; margin-top: 1.1cqw; font-size: 1.45cqw; letter-spacing: -0.01em; color: #fff; }
+.bx-by img { display: block; width: auto; height: 1.9cqw; filter: brightness(0) invert(1); }
+
+.bx-paper { position: relative; flex: 1; height: 100%; padding: 4.8cqw 5.6cqw 4.8cqw 6cqw; display: flex; flex-direction: column; color: #17110c; }
+.bx-paper-grain { position: absolute; inset: 0; background: url("/buildathon/grain.png") top left / 256px 256px repeat; mix-blend-mode: multiply; opacity: 0.05; pointer-events: none; }
+.bx-paper > :not(.bx-paper-grain) { position: relative; z-index: 1; }
+
+.bx-top { display: flex; justify-content: flex-end; min-height: 3cqw; }
+.bx-edition { display: flex; flex-direction: column; align-items: stretch; gap: 0.75cqw; padding-top: 0.15cqw; color: #17110c; }
+.bx-edition b { font-size: 3cqw; font-weight: 500; letter-spacing: -0.03em; line-height: 0.8; }
+.bx-edition em { display: flex; justify-content: space-between; font-style: normal; font-family: var(--font-pixel), monospace; font-size: 1cqw; line-height: 1; }
+
+.bx-block { margin-top: 2.4cqw; }
+.bx-title { margin: 0 0 0 -0.05em; font-size: 8.3cqw; line-height: 0.8; font-weight: 900; letter-spacing: -0.005em; text-transform: uppercase; color: #17110c; }
+.bx-sub { margin-top: 1.4cqw !important; font-size: 3.3cqw; line-height: 0.8; font-weight: 400; letter-spacing: 0.005em; text-transform: uppercase; color: #c74a14; }
+.bx-sub i { display: inline-block; margin-left: 0.5em; font-style: normal; font-size: 0.62em; vertical-align: 0.28em; letter-spacing: 0; color: #f26a1b; }
+
+.bx-recipient { margin-top: auto; }
+.bx-bottom { margin-top: 3.6cqw; display: flex; justify-content: space-between; align-items: flex-end; gap: 3cqw; }
+.bx-details { min-width: 0; }
+.bx-body { font-size: 1.7cqw; line-height: 1.5; color: #111111; }
+.bx-body strong { font-weight: 600; color: #17110c; }
+.bx-name {
+  width: 100%; margin-top: 0.8cqw !important; padding-bottom: 0.3cqw; border-bottom: 0.09cqw solid #d9cfc4;
+  font-family: var(--font-script), cursive; font-size: 6cqw; line-height: 1.12; letter-spacing: 0.01em;
+  color: #111111; -webkit-text-stroke: 0.02cqw currentColor; white-space: nowrap;
+}
+.bx-event { margin-top: 1cqw !important; font-size: 2.6cqw; line-height: 1.2; font-weight: 800; letter-spacing: 0.01em; text-transform: uppercase; color: #17110c; }
+.bx-desc { margin-top: 1.2cqw !important; }
+.bx-date { margin-top: 3.2cqw !important; line-height: 1 !important; }
+.bx-verify { display: flex; flex-direction: column; align-items: flex-end; gap: 1.6cqw; flex: none; }
+.bx-wax { display: block; width: 11.4cqw; height: 11.4cqw; margin-right: calc((8.2cqw - 11.4cqw) / 2); filter: drop-shadow(0 0.14cqw 0.14cqw rgba(60, 20, 0, 0.4)) drop-shadow(0 0.6cqw 0.8cqw rgba(30, 15, 5, 0.22)); }
+.bx-wax-word { font-family: var(--font-geist), sans-serif; }
+.bx-qr { width: 8.2cqw; height: 8.2cqw; }
+.bx-qr svg { display: block; width: 100%; height: 100%; }

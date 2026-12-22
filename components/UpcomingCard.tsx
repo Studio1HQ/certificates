@@ -26,6 +26,25 @@ function when(iso: string) {
   return `${day}, ${d} ${MONTHS[m - 1]} ${y}`;
 }
 
+// "12 – 26 Dec 2026" for a multi-day event.
+function span(start: string, end: string) {
+  if (!start || !end || end === start) return when(start);
+  const [y1, m1, d1] = start.split("-").map(Number);
+  const [y2, m2, d2] = end.split("-").map(Number);
+  if (y1 === y2 && m1 === m2) return `${d1} – ${d2} ${MONTHS[m2 - 1]} ${y2}`;
+  if (y1 === y2) return `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]} ${y2}`;
+  return `${d1} ${MONTHS[m1 - 1]} ${y1} – ${d2} ${MONTHS[m2 - 1]} ${y2}`;
+}
+
+// A Luma link gets the Luma wordmark; any other link (an event's own site) is named by its host.
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 // The next Studio1 event as a ticket on the certificate site. The stub carries a QR code to the Luma page;
 // until registration opens it is blurred. The ticket stays until closed, and closing hides it for that event.
 export function UpcomingCard({ promo }: { promo: Promo }) {
@@ -77,15 +96,26 @@ export function UpcomingCard({ promo }: { promo: Promo }) {
   }
 
   const open = Boolean(promo.url);
+  const host = hostOf(promo.url);
+  const luma = !open || /(^|\.)(lu\.ma|luma\.com)$/.test(host);
   const stub = (
     <>
-      <span className="tk-admit">Admit one</span>
+      <span className="tk-admit">{promo.live ? "Live now" : "Admit one"}</span>
       <span className={`tk-qr${open ? "" : " is-soon"}`}>
-        {qr ? <img src={qr} alt={open ? "QR code to register on Luma" : ""} /> : null}
+        {qr ? <img src={qr} alt={open ? (luma ? "QR code to register on Luma" : `QR code to ${host}`) : ""} /> : null}
       </span>
       <span className="tk-reg">
-        {open ? "Register on" : "Opens soon on"}
-        <LumaWordmark />
+        {luma ? (
+          <>
+            {open ? "Register on" : "Opens soon on"}
+            <LumaWordmark />
+          </>
+        ) : (
+          <>
+            {promo.live ? "Follow it on" : "Details on"}
+            <b className="tk-host">{host}</b>
+          </>
+        )}
       </span>
     </>
   );
@@ -100,7 +130,7 @@ export function UpcomingCard({ promo }: { promo: Promo }) {
                 <path d={LOGO_INNER} fill="#ffffff" />
                 <path fillRule="evenodd" d={LOGO_OUTER} fill={BRAND_ORANGE} />
               </svg>
-              A Studio1 event
+              {promo.live ? "Happening now" : "A Studio1 event"}
             </span>
             {promo.logo ? <img className="tk-logo" src={promo.logo} alt={promo.partner || ""} /> : null}
           </div>
@@ -111,7 +141,7 @@ export function UpcomingCard({ promo }: { promo: Promo }) {
             </p>
           ) : null}
           <div className="tk-foot">
-            <span>{when(promo.date)}</span>
+            <span>{promo.endDate ? span(promo.date, promo.endDate) : when(promo.date)}</span>
           </div>
         </div>
 

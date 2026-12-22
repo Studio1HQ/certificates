@@ -1,6 +1,7 @@
 import { credentialLine, credentialSubtitle, formatIssued, type CertificateRecord } from "@/lib/types";
 import { LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 import { CertStrip } from "@/components/CertStrip";
+import { BuildathonCertificate } from "@/components/BuildathonCertificate";
 
 // Scalloped verification badge (24×24) with a check.
 const BADGE =
@@ -37,7 +38,7 @@ export function CertifiedTab() {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function Certificate({ cert, qrSvg, verifyUrl = "" }: { cert: CertificateRecord; qrSvg: string; verifyUrl?: string }) {
   const { event } = cert;
-
+  if (event.designKey === "buildathon") return <BuildathonCertificate cert={cert} qrSvg={qrSvg} />;
 
   return (
     <article className="cert" id="certificate" aria-label={`Studio1 certificate for ${cert.name}`}>

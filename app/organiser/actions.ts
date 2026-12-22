@@ -69,6 +69,9 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   // The date can be left blank while it's tentative.
   if (startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return { error: "Enter a valid date, or leave it blank until it's confirmed." };
   if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { error: "Pick an event type." };
+  const endsOn = str(form, "ends_on");
+  if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return { error: "Enter a valid end date, or leave it blank." };
+  if (endsOn && (!startsOn || endsOn < startsOn)) return { error: "The end date should be on or after the start date." };
 
   const edition = str(form, "edition");
   const slug = slugify(str(form, "slug") || [name, edition, startsOn.slice(0, 4)].filter(Boolean).join(" "));
@@ -108,6 +111,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     designKey,
     str(form, "register_url").slice(0, 300),
     form.get("promote") === "on",
+    endsOn || null,
   ];
 
   let savedId = id;
@@ -117,15 +121,15 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
         `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
            description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
            eligibility=$14, published=$15, email_subject=$16, email_message=$17, template_id=$18, show_partner_logos=$19,
-           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, updated_at=now()
-         where id=$25`,
+           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, ends_on=$25, updated_at=now()
+         where id=$26`,
         [...values, id],
       );
     } else {
       const rows = await db().query(
         `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
-           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) returning id`,
+           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote, ends_on)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) returning id`,
         values,
       );
       savedId = rows[0].id;
@@ -180,15 +184,14 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
   const source = parsed.format === "luma" ? "csv" : "csv";
   const rows = await db().query(
     `insert into participants (event_id, email, name, checked_in, approval_status, luma_guest_id, role, award, source)
-     select $1, t.email, t.name, t.checked_in, t.approval_status, t.luma_guest_id, coalesce(t.role, 'participant'), t.award, $10
+     select $1, t.email, t.name, t.checked_in, t.approval_status, t.luma_guest_id, coalesce(t.role, 'participant'), t.award, $9
        from unnest($2::text[], $3::text[], $4::bool[], $5::text[], $6::text[], $7::text[], $8::text[])
          as t(email, name, checked_in, approval_status, luma_guest_id, role, award)
-     on conflict (event_id, email) do update set
+     on conflict (event_id, email, role) do update set
        name = excluded.name,
        checked_in = participants.checked_in or excluded.checked_in,
        approval_status = coalesce(excluded.approval_status, participants.approval_status),
        luma_guest_id = coalesce(excluded.luma_guest_id, participants.luma_guest_id),
-       role = case when $9 then excluded.role else participants.role end,
        award = coalesce(excluded.award, participants.award),
        updated_at = now()
      returning (xmax = 0) as inserted`,
@@ -201,7 +204,6 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
       r.map((x) => x.lumaGuestId),
       r.map((x) => x.role),
       r.map((x) => x.award),
-      r.some((x) => x.role),
       source,
     ],
   );
@@ -229,7 +231,7 @@ export async function addParticipant(eventId: number, _: FormState, form: FormDa
       [eventId, email, name, role, str(form, "award") || null],
     );
   } catch (err) {
-    if (String(err).includes("participants_event_id_email_key")) return { error: "That email is already on this event." };
+    if (String(err).includes("participants_event_email_role_key")) return { error: "That email already has this role on this event." };
     throw err;
   }
   revalidatePath(`/organiser/events/${eventId}`);
@@ -253,7 +255,7 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
     await db().query(`update certificates set name=$2 where participant_id=$1`, [id, name]);
     revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
   } catch (err) {
-    if (String(err).includes("participants_event_id_email_key")) return { error: "Another person on this event has that email." };
+    if (String(err).includes("participants_event_email_role_key")) return { error: "That email already has this role on this event." };
     throw err;
   }
   revalidatePath(`/organiser/participants/${id}`);
@@ -264,8 +266,13 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
 export async function setRole(id: number, role: Role) {
   await requireAdmin();
   if (!ROLES.includes(role)) return;
-  const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
-  revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  try {
+    const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
+    revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
+  } catch (err) {
+    // The same email already has that role on this event: keep both rows as they are.
+    if (!String(err).includes("participants_event_email_role_key")) throw err;
+  }
 }
 
 export async function setCheckedIn(id: number, checkedIn: boolean) {
