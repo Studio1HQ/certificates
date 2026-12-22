@@ -6,7 +6,7 @@ export type Partner = { name: string; logo: string };
 export const EVENT_KINDS = ["session", "hackathon", "workshop", "meetup", "conference"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
-export const ROLES = ["participant", "winner", "runner_up", "mentor", "judge", "speaker", "volunteer", "organizer"] as const;
+export const ROLES = ["participant", "finalist", "winner", "runner_up", "mentor", "judge", "speaker", "volunteer", "organizer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type EventRecord = {
@@ -15,6 +15,7 @@ export type EventRecord = {
   name: string;
   kind: EventKind;
   startsOn: string; // YYYY-MM-DD, or "" while the date is to be confirmed
+  endsOn: string; // last day of a multi-day event (YYYY-MM-DD), or "" for a one-day event
   venue: string;
   partner: string;
   tagline: string;
@@ -36,6 +37,12 @@ export type EventRecord = {
   registerUrl: string; // Luma registration link
   promote: boolean; // show as "upcoming" on the certificate site
 };
+
+// Certificate designs (rows in certificate_designs). Studio1 events use Classic; Buildathon has its own.
+export const DESIGNS = [
+  { key: "classic", name: "Studio1 Classic" },
+  { key: "buildathon", name: "Buildathon" },
+] as const;
 
 export type DesignInfo = { key: string; name: string; description: string; events: number };
 
@@ -130,6 +137,7 @@ export function fillTokens(text: string, values: Record<string, string>) {
 
 export const ROLE_LABELS: Record<Role, string> = {
   participant: "Participant",
+  finalist: "Top 25 finalist",
   winner: "Winner",
   runner_up: "Runner-up",
   mentor: "Mentor",
@@ -151,7 +159,7 @@ export type CredentialKind = "participation" | "achievement" | "appreciation";
 
 export function credentialKind(role: Role): CredentialKind {
   if (role === "participant") return "participation";
-  if (role === "winner" || role === "runner_up") return "achievement";
+  if (role === "winner" || role === "runner_up" || role === "finalist") return "achievement";
   return "appreciation";
 }
 
@@ -175,6 +183,7 @@ export function credentialName(role: Role) {
 export function credentialLine(role: Role, award: string | null) {
   const kind = credentialKind(role);
   if (kind === "participation") return "For successfully participating in";
+  if (role === "finalist") return "For finishing in the Top 25 at";
   if (kind === "achievement") {
     const place = award?.trim() || (role === "winner" ? "the winning position" : "a runner-up position");
     return `For securing ${place} at`;

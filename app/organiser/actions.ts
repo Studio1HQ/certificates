@@ -69,6 +69,9 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
   // The date can be left blank while it's tentative.
   if (startsOn && !/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) return { error: "Enter a valid date, or leave it blank until it's confirmed." };
   if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { error: "Pick an event type." };
+  const endsOn = str(form, "ends_on");
+  if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return { error: "Enter a valid end date, or leave it blank." };
+  if (endsOn && (!startsOn || endsOn < startsOn)) return { error: "The end date should be on or after the start date." };
 
   const edition = str(form, "edition");
   const slug = slugify(str(form, "slug") || [name, edition, startsOn.slice(0, 4)].filter(Boolean).join(" "));
@@ -108,6 +111,7 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     designKey,
     str(form, "register_url").slice(0, 300),
     form.get("promote") === "on",
+    endsOn || null,
   ];
 
   let savedId = id;
@@ -117,15 +121,15 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
         `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
            description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
            eligibility=$14, published=$15, email_subject=$16, email_message=$17, template_id=$18, show_partner_logos=$19,
-           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, updated_at=now()
-         where id=$25`,
+           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, ends_on=$25, updated_at=now()
+         where id=$26`,
         [...values, id],
       );
     } else {
       const rows = await db().query(
         `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
-           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) returning id`,
+           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote, ends_on)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) returning id`,
         values,
       );
       savedId = rows[0].id;
