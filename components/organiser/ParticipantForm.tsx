@@ -7,7 +7,14 @@ import { ROLES, ROLE_LABELS } from "@/lib/types";
 
 export function ParticipantForm({ p }: { p: ParticipantRow }) {
   return (
-    <ActionForm action={updateParticipant.bind(null, p.id)} className="o-form">
+    <ActionForm
+      action={updateParticipant.bind(null, p.id)}
+      footer={
+        <div className="o-form-foot">
+          <Submit>Save changes</Submit>
+        </div>
+      }
+    >
       <div className="o-grid">
         <label className="o-field o-span-2">
           <span>Name as printed</span>
@@ -34,13 +41,10 @@ export function ParticipantForm({ p }: { p: ParticipantRow }) {
         <label className="o-toggle-row o-span-2">
           <span>
             <strong>Attended the event</strong>
-            <small>Counts toward footfall and makes them eligible for a certificate.</small>
+            <small>People who attended qualify for a certificate.</small>
           </span>
           <input type="checkbox" role="switch" className="o-switch-input" name="checked_in" defaultChecked={p.checkedIn} />
         </label>
-      </div>
-      <div className="o-form-foot">
-        <Submit>Save changes</Submit>
       </div>
     </ActionForm>
   );

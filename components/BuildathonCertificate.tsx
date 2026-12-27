@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import localFont from "next/font/local";
 import type { CSSProperties } from "react";
-import { formatIssued, ROLE_LABELS, type CertificateRecord } from "@/lib/types";
+import { trackName, formatIssued, ROLE_LABELS, type CertificateRecord } from "@/lib/types";
 
 // Buildathon 2026 certificate: orange contour panel with the Victoria Memorial, ivory paper, wax seal.
 // Chosen per event with the "buildathon" design. Sized in cqw of the A4 width, like the Studio1 design.
@@ -17,7 +17,7 @@ const SEAL_LOGO =
   "M0 35C0 16.6807 14.0744 1.64844 32 0.126953V141H51.0523C52.4308 137.344 54.7446 133.689 57.9938 130.033C61.1446 126.508 64.6892 123.44 68.6277 120.829C72.5662 118.349 76.3569 116.782 80 116.129V86.7544C75.4708 87.9292 71.3846 89.6919 67.7415 92.0415C64 94.5225 60.7508 97.46 57.9938 100.854C56.5345 102.72 55.2545 104.659 54.1539 106.671V0H125C144.33 0 160 15.6699 160 35V125C160 144.33 144.33 160 125 160H124V18H104.948C103.569 21.6816 101.255 25.3628 98.0062 29.0444C94.8554 32.5942 91.3108 35.6841 87.3723 38.314C83.4338 40.812 79.6431 42.3896 76 43.0474V72.6304C80.5292 71.4473 84.6154 69.6724 88.2585 67.3057C92 64.8076 95.2492 61.8491 98.0062 58.4307C99.4655 56.5513 100.745 54.5986 101.846 52.5723V160H35C15.67 160 0 144.33 0 125V35Z";
 const WAX = "#f97316";
 
-/** Wax colours: Studio1 orange for participants and the Top 25, gold / silver / bronze for the winners. */
+/** Wax colours: Studio1 orange for participants, the Top 30 and track winners, gold / silver / bronze for the winners. */
 type WaxTone = "orange" | "gold" | "silver" | "bronze";
 const WAX_TONES: Record<WaxTone, { body: [string, string, string]; press: [string, string]; ink: string; lip: string; spec: string; shade: string; light: string }> = {
   orange: { body: ["#ffa04c", "#fa8420", "#e2680e"], press: ["#f9841f", "#ec7314"], ink: "#5e1c06", lip: "#ffc394", spec: "#ffe6d2", shade: "#5a1a04", light: "#ffd0a8" },
@@ -156,11 +156,22 @@ function copyFor(cert: CertificateRecord, event: string): Copy {
   if (cert.role === "finalist")
     return {
       sub: "Of Achievement",
-      lead: "For finishing in the Top 25 at:",
-      desc: ["Your project stood out among all submissions", "and earned you a place in the Top 25."],
-      seal: `STUDIO1 CERTIFIED · TOP 25 · ${tag} · `,
+      lead: "For finishing in the Top 30 at:",
+      desc: ["Your project stood out among all submissions", "and earned you a place in the Top 30."],
+      seal: `STUDIO1 CERTIFIED · TOP 30 · ${tag} · `,
       tone: "orange",
     };
+  if (cert.role === "track_winner") {
+    const track = trackName(cert.award ?? "");
+    return {
+      sub: "Of Excellence",
+      lead: track ? `For winning the ${track} track at:` : "For winning a track at:",
+      desc: ["Your project was judged the best", "in its track at this event."],
+      seal: `STUDIO1 CERTIFIED · TRACK WINNER · ${tag} · `,
+      tone: "orange",
+      star: true,
+    };
+  }
   if (cert.role === "winner" || cert.role === "runner_up") {
     const p = place(cert) ?? 1;
     return {
@@ -192,8 +203,10 @@ const WORD: [string, boolean][] = [
 
 // "Buildathon 2026" -> "Buildathon" + "2026"; any other name is printed as it is.
 function splitName(name: string) {
-  const m = name.match(/^(.*?)\s*(\d{4})$/);
-  return m ? { title: m[1], year: m[2] } : { title: name, year: "" };
+  // "by Studio1" already sits under the wordmark, so a leading "Studio1" is dropped from it.
+  const bare = name.replace(/^studio\s*1\s+/i, "");
+  const m = bare.match(/^(.*?)\s*(\d{4})$/);
+  return m ? { title: m[1], year: m[2] } : { title: bare, year: "" };
 }
 
 function eventWindow(startsOn: string, endsOn: string) {
@@ -216,10 +229,9 @@ export function BuildathonCertificate({ cert, qrSvg }: { cert: CertificateRecord
     <article className={`cert bx ${pixel.variable}`} id="certificate" aria-label={`Studio1 certificate for ${cert.name}`}>
       <div className="bx-panel">
         <img src="/buildathon/contour.svg" alt="" className="bx-contour" />
-        <i className="bx-grain" aria-hidden />
         <img src="/buildathon/memorial.png" alt="Victoria Memorial, Kolkata" className="bx-memorial" />
         <div className="bx-mark">
-          <span className="bx-word" aria-label={title}>
+          <span className={`bx-word${isBuildathon ? "" : " is-text"}`} aria-label={title}>
             {isBuildathon
               ? WORD.map(([ch, px], i) => (
                   <span key={i} aria-hidden className={px ? "bx-px" : undefined} style={{ "--n": i } as CSSProperties}>
@@ -235,7 +247,6 @@ export function BuildathonCertificate({ cert, qrSvg }: { cert: CertificateRecord
       </div>
 
       <div className="bx-paper">
-        <i className="bx-paper-grain" aria-hidden />
         <div className="bx-top">
           {year ? (
             <span className="bx-edition">

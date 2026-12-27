@@ -11,7 +11,7 @@ import { TrackView } from "@/components/TrackView";
 import { VerifyGlow } from "@/components/VerifyGlow";
 import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
-import { credentialName, formatDate, formatIssued, ROLE_LABELS, shortHash } from "@/lib/types";
+import { credentialName, formatDate, formatIssued, isVenue, ROLE_LABELS, shortHash } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -47,6 +47,9 @@ export default async function CertificatePage({ params }: Props) {
     color: { dark: "#111111", light: "#00000000" },
   });
 
+  // "A, B & C", with non-breaking spaces so a name never splits across two lines
+  const hostNames = event.hosts.map((h) => h.name.replace(/ /g, "\u00a0")).join(", ").replace(/, ([^,]*)$/, "\u00a0& $1");
+
   const details: [string, string][] = [
     ["Recipient", cert.name],
     ["Certificate ID", cert.id],
@@ -58,8 +61,13 @@ export default async function CertificatePage({ params }: Props) {
     ...(event.venue ? ([["Venue", event.venue]] as [string, string][]) : []),
     ["Issued by", "Studio1"],
     ...(cert.verificationHash ? ([["Verification hash", shortHash(cert.verificationHash)]] as [string, string][]) : []),
-    ...(event.hosts.length ? ([["Hosted by", event.hosts.map((h) => h.name).join(" & ")]] as [string, string][]) : []),
-    ...(event.partner ? ([["In collaboration with", event.partner]] as [string, string][]) : []),
+    ...(hostNames ? ([["Hosted by", hostNames]] as [string, string][]) : []),
+    ...(event.partner && !isVenue(event, event.partner) ? ([["In collaboration with", event.partner]] as [string, string][]) : []),
+  ];
+
+  const logos = [
+    { title: "Hosted in", list: event.partners.filter((p) => isVenue(event, p.name)) },
+    { title: "In collaboration with", list: event.partners.filter((p) => !isVenue(event, p.name)) },
   ];
 
   const hasAbout = event.tagline || event.summary || event.sessions.length || event.hosts.length || event.partners.length;
@@ -135,7 +143,7 @@ export default async function CertificatePage({ params }: Props) {
             {event.summary ? <p>{event.summary}</p> : null}
             {event.sessions.length ? (
               <>
-                <h3>Sessions</h3>
+                <h3>{event.kind === "hackathon" ? "Themes" : "Sessions"}</h3>
                 <ul className="chips">
                   {event.sessions.map((s) => (
                     <li key={s}>{s}</li>
@@ -159,21 +167,23 @@ export default async function CertificatePage({ params }: Props) {
                 </ul>
               </>
             ) : null}
-            {event.partners.length ? (
-              <div className="collab">
-                <h3>In collaboration with</h3>
-                <ul className="collab-list">
-                  {event.partners.map((p) => (
-                    <li key={p.name}>
-                      <span className="collab-logo">
-                        <img src={p.logo} alt="" />
-                      </span>
-                      <span className="collab-name">{p.name}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+            {logos.map(({ title, list }) =>
+              list.length ? (
+                <div className="collab" key={title}>
+                  <h3>{title}</h3>
+                  <ul className="collab-list">
+                    {list.map((p) => (
+                      <li key={p.name}>
+                        <span className="collab-logo">
+                          <img src={p.logo} alt="" />
+                        </span>
+                        <span className="collab-name">{p.name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null,
+            )}
           </article>
         ) : null}
 

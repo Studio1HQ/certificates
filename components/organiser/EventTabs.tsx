@@ -13,11 +13,11 @@ export function EventTabs({ eventId }: { eventId: number }) {
   ];
 
   return (
-    <nav className="o-tabs" aria-label="Event sections">
+    <nav className="o-seg o-tabs" aria-label="Event sections">
       {tabs.map((t) => {
         const active = path === t.href;
         return (
-          <Link key={t.href} href={t.href} className={`o-tab${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
+          <Link key={t.href} href={t.href} className={active ? "is-on" : undefined} aria-current={active ? "page" : undefined}>
             {t.label}
           </Link>
         );

@@ -1,5 +1,5 @@
 import "server-only";
-import { credentialName, formatDate, type EventRecord, type Role } from "@/lib/types";
+import { certificateFor, credentialKind, credentialName, formatDate, type EventRecord, type Role } from "@/lib/types";
 
 // Certificate emails are sent through Resend (https://resend.com) when RESEND_API_KEY and
 // EMAIL_FROM are set, e.g. EMAIL_FROM="Studio1 <certificates@your-domain.com>".
@@ -8,7 +8,7 @@ export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 }
 
-export type Recipient = { certificateId: string; email: string; name: string; role: Role; token: string };
+export type Recipient = { certificateId: string; email: string; name: string; role: Role; award: string | null; token: string };
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -26,7 +26,8 @@ export function renderEmail(event: EventRecord, r: Recipient, origin: string) {
   const url = `${origin}/certificate/${r.certificateId}?utm_source=email`;
   const pixel = `${origin}/api/open/${r.token}`;
   const message = (event.emailMessage || defaultMessage(event)).replace(/\{name\}/g, first).replace(/\{event\}/g, event.name);
-  const credential = credentialName(r.role);
+  // Winners get an email for each certificate, so each one says what it's for.
+  const credential = credentialKind(r.role) === "achievement" ? `${credentialName(r.role)} · ${certificateFor(r.role, r.award)}` : credentialName(r.role);
   const subject = (event.emailSubject || defaultSubject(event)).replace(/\{name\}/g, first).replace(/\{event\}/g, event.name);
 
   const html = `<!DOCTYPE html>

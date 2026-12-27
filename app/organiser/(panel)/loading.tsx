@@ -2,17 +2,15 @@
 export default function Loading() {
   return (
     <div className="o-loading" aria-busy="true" aria-label="Loading">
-      <div className="o-loading-bar" />
-      <span className="sk o-sk-crumb" />
-      <span className="sk o-sk-title" />
-      <span className="sk o-sk-line" />
-      <div className="o-sk-grid">
-        <span className="sk" />
-        <span className="sk" />
-        <span className="sk" />
-        <span className="sk" />
+      <span className="o-sk o-sk-title" />
+      <span className="o-sk o-sk-line" />
+      <div className="o-sum">
+        <span className="o-sk o-sk-card" />
+        <span className="o-sk o-sk-card" />
+        <span className="o-sk o-sk-card" />
+        <span className="o-sk o-sk-card" />
       </div>
-      <span className="sk o-sk-table" />
+      <span className="o-sk o-sk-list" />
     </div>
   );
 }

@@ -60,7 +60,7 @@ export function CertificatePreview({
     id,
     name: name.trim() || "Recipient Name",
     role,
-    award: role === "winner" || role === "runner_up" ? award : null,
+    award: role === "winner" || role === "runner_up" || role === "track_winner" ? award : null,
     issuedAt: new Date().toISOString(),
     revokedAt: null,
     verificationHash: "4f2a9c7e1b3d5a60c8e2f9147d6b0a35",
@@ -69,19 +69,16 @@ export function CertificatePreview({
 
   return (
     <section className="o-card o-preview">
-      <header className="o-card-head o-preview-head">
-        <div>
-          <h2>Certificate preview</h2>
-          <p>Updates as you edit. {credentialName(role)}.</p>
-        </div>
-        <span className="o-pill o-pill-blue">Live</span>
+      <header className="o-card-head">
+        <h2>Certificate preview</h2>
+        <p>{credentialName(role)}. Updates as you edit.</p>
       </header>
 
       <div className="o-preview-frame">
         <Certificate cert={cert} qrSvg={qr} verifyUrl={`${origin}/certificate/${id}`} />
       </div>
 
-      <div className="o-preview-controls">
+      <div className="o-grid">
         <label className="o-field o-span-2">
           <span>Preview with</span>
           <select className="o-select" value={String(personId)} onChange={(e) => pick(e.target.value)}>
@@ -112,14 +109,14 @@ export function CertificatePreview({
             ))}
           </select>
         </label>
-        {role === "winner" || role === "runner_up" ? (
+        {role === "winner" || role === "runner_up" || role === "track_winner" ? (
           <label className="o-field o-span-2">
-            <span>Award</span>
-            <input className="o-input" value={award} onChange={(e) => setAward(e.target.value)} placeholder="e.g. 1st Place" />
+            <span>{role === "track_winner" ? "Track" : "Award"}</span>
+            <input className="o-input" value={award} onChange={(e) => setAward(e.target.value)} placeholder={role === "track_winner" ? "e.g. AI Agents" : "e.g. 1st Place"} />
           </label>
         ) : null}
       </div>
-      <p className="o-note">
+      <p className="o-hint">
         {person?.certificateId
           ? `Showing ${person.name}'s real certificate ID and QR code.`
           : person

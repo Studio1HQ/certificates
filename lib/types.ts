@@ -6,7 +6,7 @@ export type Partner = { name: string; logo: string };
 export const EVENT_KINDS = ["session", "hackathon", "workshop", "meetup", "conference"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
-export const ROLES = ["participant", "finalist", "winner", "runner_up", "mentor", "judge", "speaker", "volunteer", "organizer"] as const;
+export const ROLES = ["participant", "finalist", "winner", "runner_up", "track_winner", "mentor", "judge", "speaker", "volunteer", "organizer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type EventRecord = {
@@ -38,6 +38,10 @@ export type EventRecord = {
   promote: boolean; // show as "upcoming" on the certificate site
 };
 
+// The college a hackathon was held at is its venue, not a collaborator. Matches "RCCIIT" to "RCCIIT, Kolkata".
+export const isVenue = (event: { kind: string; venue: string }, name: string) =>
+  event.kind === "hackathon" && Boolean(name.trim()) && event.venue.toLowerCase().startsWith(name.trim().toLowerCase());
+
 // Certificate designs (rows in certificate_designs). Studio1 events use Classic; Buildathon has its own.
 export const DESIGNS = [
   { key: "classic", name: "Studio1 Classic" },
@@ -46,9 +50,16 @@ export const DESIGNS = [
 
 export type DesignInfo = { key: string; name: string; description: string; events: number };
 
-// "Studio1 Across the Campus · TMSL", or just the name for a one-off event.
-export function eventTitle(e: Pick<EventRecord, "name" | "edition">) {
-  return e.edition ? `${e.name} · ${e.edition}` : e.name;
+// "Studio1 Across the Campus · TMSL", or just the name for a one-off event. An edition that only
+// repeats the venue is left out, because the venue is always shown next to the title.
+export function eventTitle(e: Pick<EventRecord, "name" | "edition"> & { venue?: string }) {
+  const repeated = e.edition.trim().toLowerCase() === (e.venue ?? "").trim().toLowerCase();
+  return e.edition && !repeated ? `${e.name} · ${e.edition}` : e.name;
+}
+
+// Every event is a Studio1 event, so the sidebar leaves that word out: "Buildathon", "Across the Campus".
+export function shortName(name: string) {
+  return name.replace(/^studio\s*1\s+/i, "") || name;
 }
 
 export type CertificateRecord = {
@@ -137,9 +148,10 @@ export function fillTokens(text: string, values: Record<string, string>) {
 
 export const ROLE_LABELS: Record<Role, string> = {
   participant: "Participant",
-  finalist: "Top 25 finalist",
+  finalist: "Top 30 finalist",
   winner: "Winner",
   runner_up: "Runner-up",
+  track_winner: "Track winner",
   mentor: "Mentor",
   judge: "Judge",
   speaker: "Speaker",
@@ -159,7 +171,7 @@ export type CredentialKind = "participation" | "achievement" | "appreciation";
 
 export function credentialKind(role: Role): CredentialKind {
   if (role === "participant") return "participation";
-  if (role === "winner" || role === "runner_up" || role === "finalist") return "achievement";
+  if (role === "winner" || role === "runner_up" || role === "track_winner" || role === "finalist") return "achievement";
   return "appreciation";
 }
 
@@ -183,13 +195,28 @@ export function credentialName(role: Role) {
 export function credentialLine(role: Role, award: string | null) {
   const kind = credentialKind(role);
   if (kind === "participation") return "For successfully participating in";
-  if (role === "finalist") return "For finishing in the Top 25 at";
+  if (role === "finalist") return "For finishing in the Top 30 at";
+  if (role === "track_winner") return award?.trim() ? `For winning the ${trackName(award)} track at` : "For winning a track at";
   if (kind === "achievement") {
     const place = award?.trim() || (role === "winner" ? "the winning position" : "a runner-up position");
     return `For securing ${place} at`;
   }
   const label = ROLE_LABELS[role];
   return `For contributing as ${/^[AEIOU]/.test(label) ? "an" : "a"} ${label} at`;
+}
+
+// What a certificate is for, in a few words: "1st Place", "AI Agents track winner", "Top 30 finalist",
+// "Participation". One person can hold several for the same event, and this is what tells them apart.
+export function certificateFor(role: Role, award: string | null) {
+  if (role === "participant") return "Participation";
+  if (role === "track_winner" && award?.trim()) return `${trackName(award)} track winner`;
+  if ((role === "winner" || role === "runner_up") && award?.trim()) return award.trim();
+  return ROLE_LABELS[role];
+}
+
+// "AI Agents", "AI Agents track", "Track: AI Agents" -> "AI Agents"
+export function trackName(award: string) {
+  return award.trim().replace(/^track\s*[:\-–]\s*/i, "").replace(/\s+track$/i, "").trim();
 }
 
 export const DATE_TBC = "Date to be confirmed";

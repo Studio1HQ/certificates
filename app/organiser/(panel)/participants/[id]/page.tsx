@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { deleteParticipant, emailOne, issueOne, setRevoked } from "@/app/organiser/actions";
 import { Avatar } from "@/components/organiser/AttendeeTable";
-import { Crumbs, eventCrumbs } from "@/components/organiser/Crumbs";
+import { BackLink } from "@/components/organiser/BackLink";
 import { ActionButton } from "@/components/organiser/forms";
 import { ParticipantForm } from "@/components/organiser/ParticipantForm";
 import { getEvent, getParticipant } from "@/lib/data";
@@ -25,39 +25,27 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
 
   return (
     <>
-      <Crumbs items={eventCrumbs(event, { label: p.name })} />
+      <BackLink href={`/organiser/events/${event.id}`} label={eventTitle(event)} />
 
       <header className="o-phead">
-        <Avatar name={p.name} size={64} hash={p.avatarHash} />
-        <div className="o-phead-main">
+        <Avatar name={p.name} size={48} hash={p.avatarHash} />
+        <div>
           <h1>{p.name}</h1>
-          <p>{p.email}</p>
-          <div className="o-phead-chips">
-            <span className="o-chip o-chip-role">{ROLE_LABELS[p.role]}</span>
-            <span className={`o-status${p.checkedIn ? " is-on" : ""}`}>{p.checkedIn ? "Attended" : "Registered"}</span>
-            {p.certificateId ? (
-              <span className={`o-status${p.revoked ? " is-bad" : " is-on"}`}>{p.revoked ? "Certificate revoked" : "Certificate issued"}</span>
-            ) : null}
-          </div>
-        </div>
-        <div className="o-phead-event">
-          <span>Event</span>
-          <strong>{eventTitle(event)}</strong>
-          <small>{formatDate(event.startsOn)}</small>
+          <p>{[ROLE_LABELS[p.role], p.award, p.checkedIn ? "Attended" : "Registered", formatDate(event.startsOn)].filter(Boolean).join(" · ")}</p>
         </div>
       </header>
 
       <div className="o-split">
-        <section className="o-card o-pform">
+        <section className="o-card">
           <header className="o-card-head">
             <h2>Details</h2>
-            <p>Changes save to the database. Changing the name also updates their certificate.</p>
+            <p>Changing the name also updates their certificate.</p>
           </header>
           <ParticipantForm p={p} />
         </section>
 
-        <aside className="o-side">
-          <section className="o-card o-pcert">
+        <aside>
+          <section className="o-card">
             <header className="o-card-head">
               <h2>Certificate</h2>
               <p>{credentialName(p.role)}</p>
@@ -65,18 +53,21 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
 
             {p.certificateId ? (
               <>
-                <div className="o-pcert-id">
-                  <span>Certificate ID</span>
-                  <strong>{p.certificateId}</strong>
-                  <span className={`o-status${p.revoked ? " is-bad" : " is-on"}`}>{p.revoked ? "Revoked" : "Valid"}</span>
-                </div>
                 <dl className="o-dl">
+                  <div>
+                    <dt>Certificate ID</dt>
+                    <dd>{p.certificateId}</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd className={p.revoked ? "is-bad" : undefined}>{p.revoked ? "Revoked" : "Valid"}</dd>
+                  </div>
                   <div>
                     <dt>Email</dt>
                     <dd>{p.emailStatus === "sent" ? (p.opened ? "Opened" : "Sent") : p.emailStatus === "failed" ? "Failed" : "Not sent"}</dd>
                   </div>
                 </dl>
-                <div className="o-pcert-actions">
+                <div className="o-actions">
                   <a href={`/certificate/${p.certificateId}`} target="_blank" className="o-btn">
                     <Icon d={<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />} />
                     View certificate
@@ -97,7 +88,7 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
                   ) : null}
                   <ActionButton
                     action={setRevoked.bind(null, p.certificateId, !p.revoked)}
-                    className={p.revoked ? "o-btn" : "o-btn o-btn-outline-danger"}
+                    className={p.revoked ? "o-btn" : "o-btn o-btn-danger"}
                     pending="Saving…"
                     confirmTitle={p.revoked ? "Restore this certificate?" : "Revoke this certificate?"}
                     confirm={
@@ -111,11 +102,11 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
                     {p.revoked ? "Restore" : "Revoke"}
                   </ActionButton>
                 </div>
-                {!mail ? <p className="o-note">Email isn&apos;t set up yet, so certificates can&apos;t be emailed.</p> : null}
+                {!mail ? <p className="o-hint">Email isn&apos;t set up yet, so certificates can&apos;t be emailed.</p> : null}
               </>
             ) : (
               <>
-                <p className="o-pcert-empty">
+                <p className="o-modal-text">
                   {p.eligible ? "They qualify, but a certificate hasn't been generated yet." : "Not eligible yet. Mark them as attended, or give them a role other than participant."}
                 </p>
                 <ActionButton action={issueOne.bind(null, p.id)} className="o-btn o-btn-primary" pending="Generating…" disabled={!p.eligible}>
@@ -125,14 +116,14 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
             )}
           </section>
 
-          <section className="o-card o-pdanger">
-            <div>
+          <section className="o-card o-card-row">
+            <header>
               <h2>Remove attendee</h2>
               <p>Deletes them from this event{p.certificateId ? ", along with their certificate" : ""}.</p>
-            </div>
+            </header>
             <ActionButton
               action={deleteParticipant.bind(null, p.id)}
-              className="o-btn o-btn-outline-danger"
+              className="o-btn o-btn-danger"
               pending="Removing…"
               confirmTitle={`Remove ${p.name}?`}
               confirm={`They'll be removed from ${eventTitle(event)}${p.certificateId ? ", along with their certificate" : ""}. This can't be undone.`}

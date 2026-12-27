@@ -1,17 +1,19 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { useFormStatus } from "react-dom";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/organiser/actions";
 import { ROLES, ROLE_LABELS, type Role } from "@/lib/types";
 
 type FormAction = (state: FormState, form: FormData) => Promise<FormState>;
 
+const Saving = createContext(false);
+
+// The submit button of an ActionForm: shows progress while the form saves.
 export function Submit({ children, pending, className = "o-btn o-btn-primary" }: { children: React.ReactNode; pending?: string; className?: string }) {
-  const status = useFormStatus();
+  const saving = useContext(Saving);
   return (
-    <button type="submit" className={className} disabled={status.pending}>
-      {status.pending ? (pending ?? "Saving…") : children}
+    <button type="submit" className={className} disabled={saving}>
+      {saving ? (pending ?? "Saving…") : children}
     </button>
   );
 }
@@ -19,38 +21,59 @@ export function Submit({ children, pending, className = "o-btn o-btn-primary" }:
 export function Message({ state }: { state: FormState }) {
   if (!state) return null;
   return (
-    <p className={state.error ? "o-msg o-msg-error" : "o-msg o-msg-ok"} role={state.error ? "alert" : "status"}>
+    <p className={`o-msg${state.error ? " is-bad" : ""}`} role={state.error ? "alert" : "status"}>
       {state.error ?? state.ok}
     </p>
   );
 }
 
 // A form bound to a server action that returns { ok } or { error }.
+// It submits through onSubmit because React empties a form that submits through `action`, even when
+// the action reports an error: this way nothing typed is lost, and it's cleared only on success if asked.
 export function ActionForm({
   action,
   children,
-  className,
+  footer,
+  className = "o-form",
   resetOnSuccess,
+  onEdit,
 }: {
   action: FormAction;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   className?: string;
   resetOnSuccess?: boolean;
+  onEdit?: (form: HTMLFormElement) => void;
 }) {
-  const [state, formAction] = useActionState(async (prev: FormState, form: FormData) => {
-    const next = await action(prev, form);
-    if (resetOnSuccess && next?.ok) (document.activeElement as HTMLElement | null)?.closest("form")?.reset();
+  const form = useRef<HTMLFormElement>(null);
+  const [state, run, saving] = useActionState(async (prev: FormState, data: FormData) => {
+    const next = await action(prev, data);
+    if (resetOnSuccess && next?.ok) form.current?.reset();
     return next;
   }, null);
+  const edited = onEdit ? (e: React.FormEvent<HTMLFormElement>) => onEdit(e.currentTarget) : undefined;
   return (
-    <form action={formAction} className={className}>
-      {children}
-      <Message state={state} />
-    </form>
+    <Saving.Provider value={saving}>
+      <form
+        ref={form}
+        action={run}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => run(data));
+        }}
+        onInput={edited}
+        onChange={edited}
+        className={className}
+      >
+        {children}
+        <Message state={state} />
+        {footer}
+      </form>
+    </Saving.Provider>
   );
 }
 
-// A button that runs a server action, optionally after a confirmation.
 // "Are you sure?" in the app's own style, instead of the browser's alert.
 export function ConfirmDialog({
   open,
@@ -79,18 +102,6 @@ export function ConfirmDialog({
   return (
     <dialog ref={ref} className="o-confirm" onClose={onCancel} onClick={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="o-confirm-panel">
-        <span className={`o-confirm-icon${danger ? " is-danger" : ""}`} aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            {danger ? (
-              <path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-            ) : (
-              <>
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 16v-4M12 8h.01" />
-              </>
-            )}
-          </svg>
-        </span>
         <h2>{title}</h2>
         <p>{message}</p>
         <div className="o-confirm-foot">
@@ -117,6 +128,7 @@ export function ActionButton({
   danger,
   className = "o-btn",
   disabled,
+  onDone,
 }: {
   action: () => Promise<FormState | void>;
   children: React.ReactNode;
@@ -127,6 +139,7 @@ export function ActionButton({
   danger?: boolean;
   className?: string;
   disabled?: boolean;
+  onDone?: (message: string) => void; // called on success; the parent then shows the message itself
 }) {
   const [busy, start] = useTransition();
   const [state, setState] = useState<FormState>(null);
@@ -136,7 +149,8 @@ export function ActionButton({
     setState(null);
     start(async () => {
       const res = await action();
-      if (res) setState(res);
+      if (res?.ok && onDone) onDone(res.ok);
+      else if (res) setState(res);
     });
   };
   return (
@@ -160,28 +174,38 @@ export function ActionButton({
   );
 }
 
-// Changes show instantly; the save runs in the background and rolls back if it fails.
-export function RoleSelect({ value, onChange }: { value: Role; onChange: (role: Role) => Promise<void> }) {
+// Changes show instantly; the save runs in the background and rolls back if it isn't accepted.
+export function RoleSelect({ value, onChange }: { value: Role; onChange: (role: Role) => Promise<FormState> }) {
   const [role, setRole] = useState(value);
+  const [error, setError] = useState("");
   useEffect(() => setRole(value), [value]);
+
+  async function pick(next: Role) {
+    const prev = role;
+    setRole(next);
+    setError("");
+    const res = await onChange(next).catch(() => ({ error: "That didn't save. Try again." }) as FormState);
+    if (res?.error) {
+      setRole(prev);
+      setError(res.error);
+    }
+  }
+
   return (
-    <select
-      className="o-select o-select-sm"
-      value={role}
-      aria-label="Role"
-      onChange={(e) => {
-        const next = e.target.value as Role;
-        const prev = role;
-        setRole(next);
-        onChange(next).catch(() => setRole(prev));
-      }}
-    >
-      {ROLES.map((r) => (
-        <option key={r} value={r}>
-          {ROLE_LABELS[r]}
-        </option>
-      ))}
-    </select>
+    <>
+      <select className="o-select o-select-bare" value={role} aria-label="Role" onChange={(e) => pick(e.target.value as Role)}>
+        {ROLES.map((r) => (
+          <option key={r} value={r}>
+            {ROLE_LABELS[r]}
+          </option>
+        ))}
+      </select>
+      {error ? (
+        <small className="o-hint is-bad" role="alert">
+          {error}
+        </small>
+      ) : null}
+    </>
   );
 }
 
@@ -209,6 +233,14 @@ export function CheckToggle({ value, onChange, label }: { value: boolean; onChan
 export function FileDrop({ name, accept }: { name: string; accept: string }) {
   const [file, setFile] = useState("");
   const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // The form clears after an import, so the name of the last file has to go too.
+  useEffect(() => {
+    const form = input.current?.form;
+    const clear = () => setFile("");
+    form?.addEventListener("reset", clear);
+    return () => form?.removeEventListener("reset", clear);
+  }, []);
   return (
     <label
       className={`o-drop${over ? " is-over" : ""}${file ? " has-file" : ""}`}
@@ -220,19 +252,18 @@ export function FileDrop({ name, accept }: { name: string; accept: string }) {
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        const input = e.currentTarget.querySelector("input");
-        if (input && e.dataTransfer.files.length) {
-          input.files = e.dataTransfer.files;
+        if (input.current && e.dataTransfer.files.length) {
+          input.current.files = e.dataTransfer.files;
           setFile(e.dataTransfer.files[0].name);
         }
       }}
     >
-      <input type="file" name={name} accept={accept} onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")} />
+      <input ref={input} type="file" name={name} accept={accept} onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")} />
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 15V4m0 0L8 8m4-4l4 4M5 14v3a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-3" />
       </svg>
       <strong>{file || "Drop a CSV or Excel file here"}</strong>
-      <small>{file ? "Ready to import" : "or click to choose · Luma guest export, .csv or .xlsx"}</small>
+      <small>{file ? "Ready to import" : "or click to choose one"}</small>
     </label>
   );
 }
@@ -256,7 +287,7 @@ export function DeleteRowButton({ action, name }: { action: () => Promise<FormSt
       <button
         ref={btn}
         type="button"
-        className="o-row-delete"
+        className="o-iconbtn is-bad"
         aria-label={`Remove ${name}`}
         title="Remove"
         disabled={busy}

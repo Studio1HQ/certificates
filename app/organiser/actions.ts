@@ -101,7 +101,6 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     JSON.stringify(partners.filter((p) => p.name)),
     str(form, "luma_event_id") || null,
     str(form, "eligibility") === "registered" ? "registered" : "checked_in",
-    form.get("published") === "on",
     str(form, "email_subject"),
     str(form, "email_message"),
     null,
@@ -114,23 +113,24 @@ export async function saveEvent(_: FormState, form: FormData): Promise<FormState
     endsOn || null,
   ];
 
+  // Whether the event is live is set when it's created, then only by the Go live button.
   let savedId = id;
   try {
     if (id) {
       await db().query(
         `update events set slug=$1, name=$2, kind=$3, starts_on=$4, venue=$5, partner=$6, tagline=$7, summary=$8,
            description=$9, hosts=$10::jsonb, sessions=$11::jsonb, partners=$12::jsonb, luma_event_id=$13,
-           eligibility=$14, published=$15, email_subject=$16, email_message=$17, template_id=$18, show_partner_logos=$19,
-           series=$20, edition=$21, design_key=$22, register_url=$23, promote=$24, ends_on=$25, updated_at=now()
-         where id=$26`,
+           eligibility=$14, email_subject=$15, email_message=$16, template_id=$17, show_partner_logos=$18,
+           series=$19, edition=$20, design_key=$21, register_url=$22, promote=$23, ends_on=$24, updated_at=now()
+         where id=$25`,
         [...values, id],
       );
     } else {
       const rows = await db().query(
         `insert into events (slug, name, kind, starts_on, venue, partner, tagline, summary, description, hosts, sessions,
-           partners, luma_event_id, eligibility, published, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote, ends_on)
+           partners, luma_event_id, eligibility, email_subject, email_message, template_id, show_partner_logos, series, edition, design_key, register_url, promote, ends_on, published)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) returning id`,
-        values,
+        [...values, form.get("published") === "on"],
       );
       savedId = rows[0].id;
     }
@@ -208,13 +208,16 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
     ],
   );
   const added = rows.filter((x) => x.inserted).length;
-  revalidatePath(`/organiser/events/${eventId}`);
-  const checked = r.filter((x) => x.checkedIn).length;
-  return {
-    ok: `Imported ${r.length} ${r.length === 1 ? "person" : "people"}: ${added} new, ${r.length - added} updated, ${checked} checked in.${
-      parsed.skipped ? ` Skipped ${parsed.skipped} ${parsed.skipped === 1 ? "row" : "rows"} without a name or valid email.` : ""
-    }`,
-  };
+  revalidatePath("/organiser", "layout");
+  // Someone can be listed once per role (participant, Top 30, winner…), so count people and rows separately.
+  const people = new Set(r.map((x) => x.email)).size;
+  const attended = new Set(r.filter((x) => x.checkedIn).map((x) => x.email)).size;
+  const parts = [
+    `Imported ${people} ${people === 1 ? "person" : "people"}${r.length > people ? ` with ${r.length} roles` : ""}, ${attended} attended.`,
+    `${added} new, ${r.length - added} updated.`,
+    parsed.skipped ? `Skipped ${parsed.skipped} ${parsed.skipped === 1 ? "row" : "rows"} without a name or valid email.` : "",
+  ];
+  return { ok: parts.filter(Boolean).join(" ") };
 }
 
 export async function addParticipant(eventId: number, _: FormState, form: FormData): Promise<FormState> {
@@ -263,16 +266,19 @@ export async function updateParticipant(id: number, _: FormState, form: FormData
   return { ok: "Saved." };
 }
 
-export async function setRole(id: number, role: Role) {
+export async function setRole(id: number, role: Role): Promise<FormState> {
   await requireAdmin();
-  if (!ROLES.includes(role)) return;
+  if (!ROLES.includes(role)) return { error: "Pick a role." };
   try {
     const rows = await db().query(`update participants set role=$2, updated_at=now() where id=$1 returning event_id`, [id, role]);
     revalidatePath(`/organiser/events/${rows[0]?.event_id}`);
   } catch (err) {
-    // The same email already has that role on this event: keep both rows as they are.
-    if (!String(err).includes("participants_event_email_role_key")) throw err;
+    if (String(err).includes("participants_event_email_role_key")) return { error: "They already have this role." };
+    throw err;
   }
+  // The role is printed on the certificate.
+  revalidateTag(CERT_TAG);
+  return { ok: "Saved." };
 }
 
 export async function setCheckedIn(id: number, checkedIn: boolean) {
@@ -323,7 +329,7 @@ async function recipients(eventId: number, onlyUnsent: boolean, certificateId?: 
     [eventId],
   );
   const rows = await db().query(
-    `select c.id, c.name, c.email_token, p.email, p.role
+    `select c.id, c.name, c.email_token, p.email, p.role, p.award
        from certificates c join participants p on p.id = c.participant_id
       where p.event_id = $1 and c.revoked_at is null
         and ($2::bool = false or c.emailed_at is null or c.email_status = 'failed')
@@ -331,7 +337,7 @@ async function recipients(eventId: number, onlyUnsent: boolean, certificateId?: 
       order by c.id`,
     [eventId, onlyUnsent, certificateId ?? null],
   );
-  return rows.map((r) => ({ certificateId: r.id, name: r.name, email: r.email, role: r.role, token: r.email_token }));
+  return rows.map((r) => ({ certificateId: r.id, name: r.name, email: r.email, role: r.role, award: r.award, token: r.email_token }));
 }
 
 async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
@@ -351,7 +357,7 @@ async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
   revalidateTag(CERT_TAG);
   const sent = results.filter((r) => r.ok).length;
   const failed = results.length - sent;
-  return failed ? { error: `Sent ${sent}, ${failed} failed. ${results.find((r) => !r.ok)?.error ?? ""}` } : { ok: `Emailed ${sent} ${sent === 1 ? "person" : "people"}.` };
+  return failed ? { error: `Sent ${sent}, ${failed} failed. ${results.find((r) => !r.ok)?.error ?? ""}` } : { ok: `Sent ${sent} ${sent === 1 ? "email" : "emails"}.` };
 }
 
 export async function emailPending(eventId: number): Promise<FormState> {

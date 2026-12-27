@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { saveEvent } from "@/app/organiser/actions";
 import { CertificatePreview, type PreviewPerson } from "@/components/organiser/CertificatePreview";
-import { Message, Submit } from "@/components/organiser/forms";
+import { ActionForm, Submit } from "@/components/organiser/forms";
 import { DESIGNS, EVENT_KINDS, KIND_LABELS, type EventKind, type EventRecord } from "@/lib/types";
 
 const BLANK: EventRecord = {
@@ -76,14 +76,20 @@ export function EventForm({
   event?: EventRecord;
   people?: PreviewPerson[];
 }) {
-  const [state, action] = useActionState(saveEvent, null);
   const e = event;
   const [draft, setDraft] = useState<EventRecord>(event ?? BLANK);
-  const sync = (ev: React.FormEvent<HTMLFormElement>) => setDraft(readDraft(ev.currentTarget, event ?? BLANK));
 
   return (
     <div className="o-editor">
-    <form action={action} className="o-form" onInput={sync} onChange={sync}>
+    <ActionForm
+      action={saveEvent}
+      onEdit={(form) => setDraft(readDraft(form, event ?? BLANK))}
+      footer={
+        <div className="o-form-foot">
+          <Submit pending="Saving…">{e ? "Save changes" : "Create event"}</Submit>
+        </div>
+      }
+    >
       {e ? <input type="hidden" name="id" value={e.id} /> : null}
 
       <section className="o-card">
@@ -165,9 +171,9 @@ export function EventForm({
         </header>
         <div className="o-grid">
           <label className="o-field o-span-2">
-            <span>Hosts — Name | Role | Photo</span>
+            <span>Hosts (name | role | photo)</span>
             <textarea
-              className="o-input o-mono"
+              className="o-input"
               name="hosts"
               rows={3}
               defaultValue={e?.hosts.map((h) => [h.name, h.role, h.photo].join(" | ")).join("\n")}
@@ -175,13 +181,13 @@ export function EventForm({
             />
           </label>
           <label className="o-field">
-            <span>Sessions</span>
+            <span>Sessions or hackathon themes</span>
             <textarea className="o-input" name="sessions" rows={3} defaultValue={e?.sessions.join("\n")} placeholder="Voice Agents 101" />
           </label>
           <label className="o-field">
-            <span>Partner logos — Name | Logo</span>
+            <span>Partner logos (name | logo)</span>
             <textarea
-              className="o-input o-mono"
+              className="o-input"
               name="partners"
               rows={3}
               defaultValue={e?.partners.map((p) => [p.name, p.logo].join(" | ")).join("\n")}
@@ -197,13 +203,6 @@ export function EventForm({
           <p>Who gets one, and when people can find theirs.</p>
         </header>
         <div className="o-grid">
-          <label className="o-check o-span-2">
-            <input type="checkbox" name="show_partner_logos" defaultChecked={e?.showPartnerLogos ?? false} />
-            <span>
-              <strong>Show partner logos on certificates</strong>
-              <small>Off by default: certificates carry Studio1 branding only. Partner logos still appear on the verification page.</small>
-            </span>
-          </label>
           <fieldset className="o-field o-span-2 o-radios">
             <span>Who gets a certificate</span>
             <label>
@@ -230,19 +229,28 @@ export function EventForm({
           </label>
           <label className="o-field">
             <span>Luma event ID (optional)</span>
-            <input className="o-input o-mono" name="luma_event_id" defaultValue={e?.lumaEventId ?? ""} placeholder="evt-…" />
+            <input className="o-input" name="luma_event_id" defaultValue={e?.lumaEventId ?? ""} placeholder="evt-…" />
           </label>
           <label className="o-field">
             <span>URL name</span>
-            <input className="o-input o-mono" name="slug" defaultValue={e?.slug} placeholder="Generated from the name" />
+            <input className="o-input" name="slug" defaultValue={e?.slug} placeholder="Generated from the name" />
           </label>
-          <label className="o-check o-span-2">
-            <input type="checkbox" name="published" defaultChecked={e?.published ?? false} />
+          <label className="o-toggle-row o-span-2">
             <span>
-              <strong>Live</strong>
-              <small>Attendees can find their certificate on the site.</small>
+              <strong>Show partner logos on certificates</strong>
+              <small>Off by default: certificates carry Studio1 branding only. Partner logos still appear on the verification page.</small>
             </span>
+            <input type="checkbox" role="switch" className="o-switch-input" name="show_partner_logos" defaultChecked={e?.showPartnerLogos ?? false} />
           </label>
+          {e ? null : (
+            <label className="o-toggle-row o-span-2">
+              <span>
+                <strong>Make it live now</strong>
+                <small>Attendees can find their certificates on the site. You can also do this later.</small>
+              </span>
+              <input type="checkbox" role="switch" className="o-switch-input" name="published" />
+            </label>
+          )}
         </div>
       </section>
 
@@ -270,12 +278,7 @@ export function EventForm({
           </label>
         </div>
       </section>
-
-      <div className="o-form-foot">
-        <Message state={state} />
-        <Submit pending="Saving…">{e ? "Save changes" : "Create event"}</Submit>
-      </div>
-    </form>
+    </ActionForm>
     <aside className="o-editor-side">
       <CertificatePreview event={draft} people={people} />
     </aside>

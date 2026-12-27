@@ -57,8 +57,8 @@ export function tidyName(raw: string) {
   return name;
 }
 
-// Spellings organisers use in a role column: "Top 25", "Finalist", "Runner up", "Winner"…
-const ROLE_ALIASES: Record<string, Role> = { top_25: "finalist", top25: "finalist", top_25_finalist: "finalist", finalists: "finalist", runnerup: "runner_up", runners_up: "runner_up", organiser: "organizer" };
+// Spellings organisers use in a role column: "Top 30", "Finalist", "Runner up", "Winner", "Track winner"…
+const ROLE_ALIASES: Record<string, Role> = { top_30: "finalist", top30: "finalist", top_30_finalist: "finalist", top_25: "finalist", top25: "finalist", top_25_finalist: "finalist", finalists: "finalist", runnerup: "runner_up", runners_up: "runner_up", track: "track_winner", track_winners: "track_winner", track_win: "track_winner", organiser: "organizer" };
 function roleAlias(raw: string) {
   const k = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
   return ROLE_ALIASES[k] ?? k;
@@ -99,7 +99,9 @@ export function mapTable(table: string[][]): ParsedImport {
     const checkedRaw = get(iChecked);
     const checkedIn = iChecked >= 0 && checkedRaw !== "" && (h[iChecked] === "checked_in_at" || h[iChecked] === "check_in_time" || TRUE.has(checkedRaw.toLowerCase()));
     const roleRaw = roleAlias(get(iRole));
-    seen.set(email, {
+    // One row per person and role, so someone listed as Top 30 and as a winner keeps both.
+    // A blank or unknown role means participant.
+    seen.set(`${email}|${(ROLES as readonly string[]).includes(roleRaw) ? roleRaw : "participant"}`, {
       email,
       name,
       checkedIn,

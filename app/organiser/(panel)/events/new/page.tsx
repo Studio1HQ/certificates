@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Crumbs, eventCrumbs } from "@/components/organiser/Crumbs";
+import { BackLink } from "@/components/organiser/BackLink";
 import { EventForm } from "@/components/organiser/EventForm";
 
 export const metadata = { title: "New event" };
@@ -7,7 +6,7 @@ export const metadata = { title: "New event" };
 export default function NewEventPage() {
   return (
     <>
-      <Crumbs items={[{ label: "Overview", href: "/organiser" }, { label: "New event" }]} />
+      <BackLink href="/organiser" label="Overview" />
       <div className="o-head">
         <div>
           <h1>New event</h1>

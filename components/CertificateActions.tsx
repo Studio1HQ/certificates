@@ -14,7 +14,9 @@ async function capture(width: number) {
   if (!node) throw new Error("Certificate not found");
   const { toPng } = await import("html-to-image");
   await document.fonts.ready;
-  const options = { pixelRatio: width / node.offsetWidth, cacheBust: true, backgroundColor: "#ffffff" };
+  // The file keeps the paper colour of its design: white, or ivory for the Buildathon.
+  const backgroundColor = getComputedStyle(node).backgroundColor;
+  const options = { pixelRatio: width / node.offsetWidth, cacheBust: true, backgroundColor };
   // The first pass warms up fonts and images in some browsers; the second is the one we keep.
   await toPng(node, options);
   return toPng(node, options);
