@@ -56,7 +56,7 @@ function save(href: string, filename: string) {
   link.click();
 }
 
-export function CertificateActions({ name, id, url, share }: { name: string; id: string; url: string; share: ShareInfo }) {
+export function CertificateActions({ name, id, url, issuedAt, share }: { name: string; id: string; url: string; issuedAt: string; share: ShareInfo }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Format | null>(null);
   const [imageCopied, setImageCopied] = useState(false);
@@ -79,6 +79,17 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
   }, [open]);
 
   const base = `Studio1-Certificate-${name.replace(/[^\p{L}\p{N}]+/gu, "-")}-${id}`;
+
+  const issued = new Date(issuedAt);
+  const profileUrl = `https://www.linkedin.com/profile/add?${new URLSearchParams({
+    startTask: "CERTIFICATION_NAME",
+    name: `${share.credential} · ${share.event}`,
+    organizationName: "Studio1",
+    issueYear: String(issued.getUTCFullYear()),
+    issueMonth: String(issued.getUTCMonth() + 1),
+    certUrl: url,
+    certId: id,
+  })}`;
 
   async function download(format: Format) {
     setOpen(false);
@@ -175,22 +186,20 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
         ) : null}
       </div>
 
-      <button
-        type="button"
-        className="btn-ghost"
-        onClick={() => {
-          prepareCopy().catch(() => {});
-          setSharing(true);
-        }}
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 12.5V3.5m0 0L6.5 7M10 3.5L13.5 7M5 10.5v4A2 2 0 0 0 7 16.5h6a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Adds it to the person's LinkedIn profile, under Licenses & certifications. */}
+      <a className="btn-ghost" href={profileUrl} target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="in-mark">
+          <path d="M17 1.5H3A1.5 1.5 0 0 0 1.5 3v14A1.5 1.5 0 0 0 3 18.500h14a1.500 1.500 0 0 0 1.500-1.500V3A1.500 1.500 0 0 0 17 1.500zM6.600 15.800H4.100V7.800h2.500v8zM5.350 6.700a1.450 1.450 0 1 1 0-2.900 1.450 1.450 0 0 1 0 2.900zM16 15.800h-2.500v-3.900c0-.930-.020-2.130-1.300-2.130s-1.500 1.020-1.500 2.060v3.970H8.200v-8h2.400v1.090h.030c.330-.630 1.150-1.300 2.370-1.300 2.530 0 3 1.670 3 3.840v4.370z" fill="currentColor" />
         </svg>
-        Share
-      </button>
+        Add to profile
+      </a>
 
       <ShareDialog
         open={sharing}
+        onOpen={() => {
+          prepareCopy().catch(() => {});
+          setSharing(true);
+        }}
         onClose={() => setSharing(false)}
         url={url}
         id={id}

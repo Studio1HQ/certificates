@@ -20,24 +20,25 @@ export function EventHeader({ event }: { event: EventSummary }) {
           <p>{[KIND_LABELS[event.kind], formatDate(event.startsOn), event.venue].filter(Boolean).join(" · ")}</p>
         </div>
 
-        <ActionButton
-          action={setPublished.bind(null, event.id, !live)}
-          className={live ? "o-btn" : "o-btn o-btn-dark"}
-          pending={live ? "Taking offline…" : "Going live…"}
-          confirmTitle={live ? "Take this event offline?" : "Make this event live?"}
-          confirm={
-            live
-              ? "Attendees won't be able to find their certificates until you make it live again. Certificate links already shared keep working."
-              : "Attendees will be able to find their certificates on the site with their email."
-          }
-          confirmLabel={live ? "Take offline" : "Go live"}
-          danger={live}
-        >
-          {live ? "Take offline" : "Go live"}
-        </ActionButton>
+        <div className="o-ehead-end">
+          <EventTabs eventId={event.id} />
+          <ActionButton
+            action={setPublished.bind(null, event.id, !live)}
+            className={live ? "o-btn" : "o-btn o-btn-dark"}
+            pending={live ? "Taking offline…" : "Going live…"}
+            confirmTitle={live ? "Take this event offline?" : "Make this event live?"}
+            confirm={
+              live
+                ? "Attendees won't be able to find their certificates until you make it live again. Certificate links already shared keep working."
+                : "Attendees will be able to find their certificates on the site with their email."
+            }
+            confirmLabel={live ? "Take offline" : "Go live"}
+            danger={live}
+          >
+            {live ? "Take offline" : "Go live"}
+          </ActionButton>
+        </div>
       </div>
-
-      <EventTabs eventId={event.id} />
     </header>
   );
 }

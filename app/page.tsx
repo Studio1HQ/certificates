@@ -5,10 +5,13 @@ import { UpcomingCard } from "@/components/UpcomingCard";
 import { ThemeToggle } from "@/components/organiser/ThemeToggle";
 import { nextPromo, upcomingEvents } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
+import { studio1Links } from "@/lib/studio1";
 
 export default async function Page() {
   const site = (process.env.NEXT_PUBLIC_SITE_URL || (await getOrigin())).replace(/\/+$/, "");
   const [promo, upcoming] = await Promise.all([nextPromo().catch(() => null), upcomingEvents().catch(() => [])]);
+
+  const links = studio1Links("home");
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -45,20 +48,26 @@ export default async function Page() {
 
   return (
     <>
-      <ThemeToggle className="o-theme-corner o-theme-public" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      <main className="page home-hero home-page">
-        <h1 className="title-lockup">
-          <SecretLogo>
+      <main className="home-page">
+        <nav className="verify-nav">
+          <SecretLogo className="verify-brand">
             <Brand label="Studio1 Certification" />
           </SecretLogo>
-        </h1>
-        <Issuer />
-        <p className="home-lede">Official certificates for Studio1 events.</p>
-      </main>
+          <ThemeToggle />
+        </nav>
 
-      {promo ? <UpcomingCard promo={promo} /> : null}
+        <section className="find" aria-labelledby="home-title">
+          <h1 id="home-title">Find your certificate</h1>
+          <Issuer />
+          <p className="find-foot">
+            Certificates for events by <a href={links.site}>Studio1</a>. See <a href={links.hackathons}>upcoming hackathons</a>.
+          </p>
+        </section>
+
+        {promo ? <UpcomingCard promo={promo} /> : null}
+      </main>
     </>
   );
 }

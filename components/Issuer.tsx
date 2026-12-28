@@ -57,46 +57,37 @@ export function Issuer() {
     setBusy(false);
   }
 
-  // While the certificate loads, show its page layout straight away.
-  if (opening || (busy && !problem && !found.length)) {
-    return (
-      <div className="lookup-opening" aria-busy="true" aria-label="Opening your certificate">
-        <div className="sk-hero">
-          <span className="sk sk-title" />
-          <span className="sk sk-line" />
-        </div>
-        <div className="sk sk-cert" />
-        <div className="sk-actions">
-          <span className="sk sk-btn" />
-          <span className="sk sk-btn" />
-        </div>
-      </div>
-    );
-  }
+  const searching = busy || opening;
 
   return (
-    <>
-      <form className="lookup" onSubmit={onSubmit} noValidate>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          aria-label="Email"
-          aria-invalid={problem?.code === "invalid" || undefined}
-          aria-describedby={problem ? "lookup-status" : undefined}
-          placeholder="Paste your email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (problem) setProblem(null);
-          }}
-          required
-        />
-        <button type="submit" className="btn-primary" disabled={busy || !email.trim()}>
-          {busy ? "Finding your certificate…" : "Generate certificate"}
-        </button>
+    <div className="find-lookup">
+      <form onSubmit={onSubmit} noValidate aria-busy={searching}>
+        <label htmlFor="email">Enter the email you registered with for the event.</label>
+        <div className="find-field">
+          <input
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={problem?.code === "invalid" || undefined}
+            aria-describedby={problem ? "lookup-status" : undefined}
+            placeholder="you@example.com"
+            value={email}
+            readOnly={searching}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (problem) setProblem(null);
+              if (found.length) setFound([]);
+            }}
+            required
+          />
+          <button type="submit" className="btn-primary" disabled={searching || !email.trim()}>
+            {opening ? "Opening…" : busy ? "Searching…" : "Find certificate"}
+          </button>
+        </div>
       </form>
 
       {problem ? (
@@ -107,8 +98,11 @@ export function Issuer() {
               We couldn&apos;t find a certificate for <span className="lookup-email">{problem.email}</span>.
             </p>
             <ul>
-              <li>Use the email you registered with on Luma.</li>
-              <li>Certificates appear once the organisers publish them after the event.</li>
+              <li>Try the email you used to register for the event.</li>
+              <li>If the event just ended, its certificates may not be out yet.</li>
+              <li>
+                Still missing? Write to <a href="mailto:community@studio1hq.com">community@studio1hq.com</a>.
+              </li>
             </ul>
           </div>
         ) : (
@@ -140,6 +134,6 @@ export function Issuer() {
           </ul>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

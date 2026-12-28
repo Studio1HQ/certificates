@@ -119,7 +119,8 @@ function EventGroup({ name, events, activeId }: { name: string; events: NavEvent
         {open ? null : <Due n={events.reduce((sum, e) => sum + e.due, 0)} />}
         <Icon d={I.chevron} className="o-chevron" />
       </button>
-      {open ? (
+      {/* Stays in the page while closed, so it can fold smoothly; inert keeps the keyboard out of it. */}
+      <div className="o-group-fold" inert={!open}>
         <ul>
           {events.map((e) => {
             const active = String(e.id) === activeId;
@@ -136,7 +137,7 @@ function EventGroup({ name, events, activeId }: { name: string; events: NavEvent
           })}
           {events.length ? null : <li className="o-hint">No events yet</li>}
         </ul>
-      ) : null}
+      </div>
     </div>
   );
 }

@@ -186,6 +186,18 @@ export function credentialSubtitle(role: Role) {
   return KIND_TITLES[credentialKind(role)];
 }
 
+// Letter widths in the certificates' script font (Cedarville Cursive), in hundredths of an em.
+const CAPS = [71, 57, 61, 53, 55, 64, 91, 74, 72, 47, 65, 68, 136, 112, 65, 55, 63, 62, 74, 52, 107, 45, 84, 76, 100, 72];
+const SMALL = [54, 52, 52, 57, 37, 50, 53, 50, 36, 28, 46, 30, 68, 46, 48, 42, 51, 45, 46, 29, 64, 54, 75, 58, 51, 66];
+
+// Font size (in cqw) for a name printed on one line: the design's own size, or smaller when a long
+// name would run past the line.
+export function nameSize(name: string, size: number, line: number) {
+  let ems = 0.1;
+  for (const ch of name) ems += (/[A-Z]/.test(ch) ? CAPS[ch.charCodeAt(0) - 65] : /[a-z]/.test(ch) ? SMALL[ch.charCodeAt(0) - 97] : 60) / 100;
+  return Math.min(size, line / ems);
+}
+
 // "Certificate of Participation"
 export function credentialName(role: Role) {
   return `Certificate of ${KIND_TITLES[credentialKind(role)]}`;

@@ -6,14 +6,13 @@ export default function Loading() {
         <span className="sk sk-brand" />
         <span className="sk sk-pill" />
       </div>
-      <div className="sk-hero">
-        <span className="sk sk-title" />
-        <span className="sk sk-line" />
-      </div>
-      <div className="sk sk-cert" />
-      <div className="sk-actions">
-        <span className="sk sk-btn" />
-        <span className="sk sk-btn" />
+      <div className="vc">
+        <div className="verify-hero sk-hero">
+          <span className="sk sk-title" />
+          <span className="sk sk-line" />
+          <span className="sk sk-btn" />
+        </div>
+        <div className="cert-frame sk sk-cert" />
       </div>
     </main>
   );

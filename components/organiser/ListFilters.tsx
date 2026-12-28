@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,8 +13,8 @@ function address(path: string, filter: string, q: string) {
   return s ? `${path}?${s}` : path;
 }
 
-// The filter tabs and the search box above the attendee list. Both live in the address (?filter=…&q=…),
-// so a view survives a reload. What was asked for last is also kept here: the tab lights up at once, and
+// The search box and the filter dropdown above the attendee list. Both live in the address (?filter=…&q=…),
+// so a view survives a reload. What was asked for last is also kept here: the dropdown changes at once, and
 // clicking a filter then typing straight away keeps both.
 export function ListFilters({ filters }: { filters: ListFilter[] }) {
   const router = useRouter();
@@ -40,6 +39,7 @@ export function ListFilters({ filters }: { filters: ListFilter[] }) {
     if (timer.current) clearTimeout(timer.current);
     setFilter(key);
     asked.current = address(path, key, value.trim());
+    router.replace(asked.current, { scroll: false });
   }
 
   function type(next: string) {
@@ -56,21 +56,6 @@ export function ListFilters({ filters }: { filters: ListFilter[] }) {
 
   return (
     <>
-      <nav className="o-seg" aria-label="Filter attendees">
-        {filters.map((f) => (
-          <Link
-            key={f.key}
-            href={address(path, f.key, value.trim())}
-            scroll={false}
-            prefetch={false}
-            onNavigate={() => choose(f.key)}
-            className={filter === f.key ? "is-on" : undefined}
-            aria-current={filter === f.key ? "true" : undefined}
-          >
-            {f.label}
-          </Link>
-        ))}
-      </nav>
       <form className="o-search" role="search" onSubmit={(e) => e.preventDefault()}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -78,6 +63,13 @@ export function ListFilters({ filters }: { filters: ListFilter[] }) {
         </svg>
         <input type="search" value={value} onChange={(e) => type(e.target.value)} placeholder="Search name or email" aria-label="Search attendees" />
       </form>
+      <select className="o-select o-filter" aria-label="Show" value={filter} onChange={(e) => choose(e.target.value)}>
+        {filters.map((f) => (
+          <option key={f.key} value={f.key}>
+            {f.label}
+          </option>
+        ))}
+      </select>
     </>
   );
 }

@@ -92,6 +92,7 @@ const NETWORKS: { key: Network; label: string }[] = [
 
 export function ShareDialog({
   open,
+  onOpen,
   onClose,
   url,
   id,
@@ -101,6 +102,7 @@ export function ShareDialog({
   fileBase,
 }: {
   open: boolean;
+  onOpen: () => void;
   onClose: () => void;
   url: string;
   id: string;
@@ -115,10 +117,12 @@ export function ShareDialog({
   const [busy, setBusy] = useState(false);
   const [canShareFiles, setCanShareFiles] = useState(false);
   const [attach, setAttach] = useState<"image" | "pdf">("image");
-  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+  // Read after mounting: the server can't know the device, and the two must print the same text first.
+  const [isMac, setIsMac] = useState(false);
+  useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.userAgent)), []);
 
-  async function makeFile() {
-    if (attach === "pdf") return new File([await getPdf()], `${fileBase}.pdf`, { type: "application/pdf" });
+  async function makeFile(as = attach) {
+    if (as === "pdf") return new File([await getPdf()], `${fileBase}.pdf`, { type: "application/pdf" });
     return new File([await getImage()], `${fileBase}.png`, { type: "image/png" });
   }
 
@@ -167,7 +171,16 @@ export function ShareDialog({
     setTimeout(() => setNote(""), 2600);
   }
 
-  async function shareTo(network: Network) {
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(url);
+      flash("Link copied");
+    } catch {
+      flash("Copy the link from the address bar.");
+    }
+  }
+
+  async function shareTo(network: Network, as = attach) {
     const u = encodeURIComponent(url);
     const links: Record<Network, string> = {
       linkedin: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(caption)}`,
@@ -181,8 +194,8 @@ export function ShareDialog({
     // a PDF is downloaded so it can be attached. Facebook doesn't prefill text, so it gets the caption too.
     setBusy(true);
     try {
-      if (attach === "pdf") {
-        download(await makeFile());
+      if (as === "pdf") {
+        download(await makeFile(as));
         flash("PDF downloaded. Attach it to your post.");
       } else {
         const item: Record<string, Blob> = { "image/png": await getImage() };
@@ -200,6 +213,32 @@ export function ShareDialog({
   }
 
   return (
+    <>
+    <div className="quick" role="group" aria-label="Share your certificate">
+      <p className="quick-head">
+        <span>Share it</span>
+        <span role="status">{open ? "" : note || (busy ? "Preparing your certificate…" : "")}</span>
+      </p>
+      <div className="quick-row">
+        {NETWORKS.filter((n) => n.key !== "facebook").map((n) => (
+          <button key={n.key} type="button" className={`quick-btn quick-${n.key}`} aria-label={`Share on ${n.label}`} title={`Share on ${n.label}`} disabled={busy} onClick={() => shareTo(n.key, "image")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={ICONS[n.key]} />
+            </svg>
+          </button>
+        ))}
+        <button type="button" className="quick-btn quick-line" aria-label="Copy link" title="Copy link" onClick={copyLink}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 13.5a4.5 4.5 0 0 0 6.6.4l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.4 1.4M14 10.5a4.5 4.5 0 0 0-6.6-.4l-2.6 2.6a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4" />
+          </svg>
+        </button>
+        <button type="button" className="quick-btn quick-line" aria-label="More ways to share" title="More ways to share" aria-haspopup="dialog" onClick={onOpen}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth="2.8" />
+          </svg>
+        </button>
+      </div>
+    </div>
     <dialog
       ref={ref}
       className="share"
@@ -262,5 +301,6 @@ export function ShareDialog({
         </p>
       </div>
     </dialog>
+    </>
   );
 }

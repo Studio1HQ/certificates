@@ -5,12 +5,12 @@ import QRCode from "qrcode";
 import { Brand } from "@/components/Brand";
 import { SecretLogo } from "@/components/SecretLogo";
 import { ThemeToggle } from "@/components/organiser/ThemeToggle";
-import { Certificate, CertifiedTab, VerifiedTick } from "@/components/Certificate";
+import { Certificate, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
 import { TrackView } from "@/components/TrackView";
-import { VerifyGlow } from "@/components/VerifyGlow";
 import { getCertificate } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
+import { studio1Links } from "@/lib/studio1";
 import { credentialName, formatDate, formatIssued, isVenue, ROLE_LABELS, shortHash } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
@@ -47,22 +47,11 @@ export default async function CertificatePage({ params }: Props) {
     color: { dark: "#111111", light: "#00000000" },
   });
 
-  // "A, B & C", with non-breaking spaces so a name never splits across two lines
-  const hostNames = event.hosts.map((h) => h.name.replace(/ /g, "\u00a0")).join(", ").replace(/, ([^,]*)$/, "\u00a0& $1");
-
-  const details: [string, string][] = [
-    ["Recipient", cert.name],
+  const rows: [string, string][] = [
     ["Certificate ID", cert.id],
-    ["Credential", credential],
     ...(cert.role !== "participant" ? ([["Role", cert.award ? `${ROLE_LABELS[cert.role]} · ${cert.award}` : ROLE_LABELS[cert.role]]] as [string, string][]) : []),
-    ["Event", event.name],
-    ["Event date", date || "To be confirmed"],
     ["Issued on", issued],
-    ...(event.venue ? ([["Venue", event.venue]] as [string, string][]) : []),
-    ["Issued by", "Studio1"],
     ...(cert.verificationHash ? ([["Verification hash", shortHash(cert.verificationHash)]] as [string, string][]) : []),
-    ...(hostNames ? ([["Hosted by", hostNames]] as [string, string][]) : []),
-    ...(event.partner && !isVenue(event, event.partner) ? ([["In collaboration with", event.partner]] as [string, string][]) : []),
   ];
 
   const logos = [
@@ -70,23 +59,41 @@ export default async function CertificatePage({ params }: Props) {
     { title: "In collaboration with", list: event.partners.filter((p) => !isVenue(event, p.name)) },
   ];
 
+  const links = studio1Links("certificate");
   const hasAbout = event.tagline || event.summary || event.sessions.length || event.hosts.length || event.partners.length;
+
+  const details = (
+    <dl className="details">
+      <div>
+        <dt>Status</dt>
+        <dd className={revoked ? "status-bad" : "status-ok"}>{revoked ? "Revoked" : "Valid · verified"}</dd>
+      </div>
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd className={k === "Certificate ID" || k === "Verification hash" ? "mono" : undefined}>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 
   return (
     <main className="verify">
-      {!revoked ? <VerifyGlow /> : null}
       <nav className="verify-nav">
         <SecretLogo href="/" className="verify-brand">
           <Brand label="Studio1 Certification" />
         </SecretLogo>
         <div className="verify-nav-actions">
-          <Link href="/" className="btn-primary verify-nav-link">
-            Find another certificate
+          <Link href="/" className="btn-ghost verify-nav-link">
+            <span>
+              Find another<span className="long"> certificate</span>
+            </span>
           </Link>
           <ThemeToggle />
         </div>
       </nav>
 
+      <div className="vc">
       <section className="verify-hero">
         <h1>
           {cert.name}
@@ -106,111 +113,108 @@ export default async function CertificatePage({ params }: Props) {
             {event.venue ? ` at ${event.venue}` : ""}.
           </p>
         )}
+
+        {!revoked ? (
+          <>
+            <TrackView id={cert.id} />
+            <CertificateActions
+              name={cert.name}
+              id={cert.id}
+              url={url}
+              issuedAt={cert.issuedAt}
+              share={{
+                event: event.name,
+                venue: event.venue,
+                partner: event.partner,
+                hosts: event.hosts.map((h) => h.name),
+                credential,
+                kind: event.kind,
+                role: cert.role,
+                roleLabel: ROLE_LABELS[cert.role],
+                award: cert.award,
+                sessions: event.sessions,
+              }}
+            />
+          </>
+        ) : null}
       </section>
 
       <div className={`cert-frame${revoked ? " is-revoked" : ""}`}>
         <Certificate cert={cert} qrSvg={qrSvg} verifyUrl={url} />
       </div>
 
-      {!revoked ? (
-        <>
-          <TrackView id={cert.id} />
-          <CertificateActions
-            name={cert.name}
-            id={cert.id}
-            url={url}
-            share={{
-              event: event.name,
-              venue: event.venue,
-              partner: event.partner,
-              hosts: event.hosts.map((h) => h.name),
-              credential,
-              kind: event.kind,
-              role: cert.role,
-              roleLabel: ROLE_LABELS[cert.role],
-              award: cert.award,
-              sessions: event.sessions,
-            }}
-          />
-        </>
-      ) : null}
-
-      <section className={`verify-grid${hasAbout ? "" : " verify-grid-single"}`}>
+      <section className="vc-info">
+        {details}
         {hasAbout ? (
-          <article className="panel">
-            <h2>About the event</h2>
-            {event.tagline ? <p className="panel-tagline">{event.tagline.replace(/\.?$/, ".")}</p> : null}
-            {event.summary ? <p>{event.summary}</p> : null}
-            {event.sessions.length ? (
-              <>
-                <h3>{event.kind === "hackathon" ? "Themes" : "Sessions"}</h3>
-                <ul className="chips">
-                  {event.sessions.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-            {event.hosts.length ? (
-              <>
-                <h3>Hosted by</h3>
-                <ul className="hosts">
-                  {event.hosts.map((h) => (
-                    <li key={h.name}>
-                      {h.photo ? <img className="host-photo" src={h.photo} alt={h.name} width={52} height={52} /> : null}
-                      <span>
-                        <strong>{h.name}</strong>
-                        {h.role ? <small>{h.role}</small> : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-            {logos.map(({ title, list }) =>
-              list.length ? (
-                <div className="collab" key={title}>
-                  <h3>{title}</h3>
-                  <ul className="collab-list">
-                    {list.map((p) => (
-                      <li key={p.name}>
-                        <span className="collab-logo">
-                          <img src={p.logo} alt="" />
+          <>
+            <button type="button" className="vc-about" popoverTarget="about-event">
+              About the event
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M8 5l5 5-5 5" />
+              </svg>
+            </button>
+            <div className="about panel" id="about-event" popover="auto">
+              <div className="about-head">
+                <h2>{event.name}</h2>
+                <button type="button" className="share-close" aria-label="Close" popoverTarget="about-event" popoverTargetAction="hide">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M5 5l10 10M15 5L5 15" />
+                  </svg>
+                </button>
+              </div>
+              {event.tagline ? <p className="panel-tagline">{event.tagline.replace(/\.?$/, ".")}</p> : null}
+              {event.summary ? <p>{event.summary}</p> : null}
+              {event.sessions.length ? (
+                <>
+                  <h3>{event.kind === "hackathon" ? "Themes" : "Sessions"}</h3>
+                  <ul className="chips">
+                    {event.sessions.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {event.hosts.length ? (
+                <>
+                  <h3>Hosted by</h3>
+                  <ul className="hosts">
+                    {event.hosts.map((h) => (
+                      <li key={h.name}>
+                        {h.photo ? <img className="host-photo" src={h.photo} alt={h.name} width={52} height={52} /> : null}
+                        <span>
+                          <strong>{h.name}</strong>
+                          {h.role ? <small>{h.role}</small> : null}
                         </span>
-                        <span className="collab-name">{p.name}</span>
                       </li>
                     ))}
                   </ul>
-                </div>
-              ) : null,
-            )}
-          </article>
-        ) : null}
-
-        <article className="panel">
-          <div className="panel-head">
-            <h2>Credential details</h2>
-            {!revoked ? <CertifiedTab /> : null}
-          </div>
-          <dl className="details">
-            {details.map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd className={k === "Certificate ID" || k === "Verification hash" ? "mono" : undefined}>{v}</dd>
-              </div>
-            ))}
-            <div>
-              <dt>Status</dt>
-              <dd className={revoked ? "status-bad" : "status-ok"}>{revoked ? "Revoked" : "Valid · verified"}</dd>
+                </>
+              ) : null}
+              {logos.map(({ title, list }) =>
+                list.length ? (
+                  <div className="collab" key={title}>
+                    <h3>{title}</h3>
+                    <ul className="collab-list">
+                      {list.map((p) => (
+                        <li key={p.name}>
+                          <span className="collab-logo">
+                            <img src={p.logo} alt="" />
+                          </span>
+                          <span className="collab-name">{p.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null,
+              )}
             </div>
-          </dl>
-        </article>
+          </>
+        ) : null}
+        <p className="next">
+          More from Studio1: <a href={links.hackathons}>hackathons</a> and <a href={links.community}>community</a>
+        </p>
       </section>
-
-      <footer className="verify-foot">
-        This page is the official record of this certificate. Scan the QR code on the certificate, or open this link, to confirm it was
-        issued by Studio1.
-      </footer>
+      </div>
     </main>
   );
 }
