@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 import type { CertificateRecord, DesignInfo, EventRecord, Role } from "@/lib/types";
 
@@ -84,6 +84,32 @@ async function loadCertificate(id: string): Promise<CertificateRecord | null> {
   };
 }
 
+export type PersonCertificate = { id: string; role: Role; award: string | null; event: string; date: string };
+
+// The best result first, participation last.
+const ROLE_ORDER = `array_position(array['winner','runner_up','track_winner','finalist','speaker','mentor','judge','organizer','volunteer','participant'], p.role::text)`;
+
+// Every valid certificate the same person has, this one included: from this event, and from any other live one.
+// Newest event first, and the best result first within an event.
+export const personCertificates = unstable_cache(
+  async (certificateId: string): Promise<PersonCertificate[]> => {
+    const rows = await db().query(
+      `select c.id, p.role, p.award, e.name as event, to_char(e.starts_on, 'YYYY-MM-DD') as date
+         from certificates mine
+         join participants me on me.id = mine.participant_id
+         join participants p on p.email = me.email
+         join events e on e.id = p.event_id
+         join certificates c on c.participant_id = p.id
+        where mine.id = $1 and c.revoked_at is null and (e.published or e.id = me.event_id)
+        order by e.starts_on desc nulls first, e.id, ${ROLE_ORDER}, c.id`,
+      [certificateId],
+    );
+    return rows.map((r) => ({ id: r.id, role: r.role, award: r.award, event: r.event, date: r.date ?? "" }));
+  },
+  ["person-certificates-v2"],
+  { tags: [CERT_TAG], revalidate: 600 },
+);
+
 // Issues certificates, in one statement, to eligible participants of an event who don't have one.
 // Pass participantId to issue to one person only. IDs run per year: S1-2026-0001, S1-2026-0002…
 export async function issueCertificates(eventId: number, participantId?: number): Promise<number> {
@@ -140,6 +166,7 @@ export async function findCertificatesByEmail(email: string): Promise<FoundCerti
   const due = rows.filter((r) => !r.id);
   if (due.length) {
     await Promise.all(due.map((d) => issueCertificates(d.event_id, d.participant_id)));
+    revalidateTag(CERT_TAG); // the drop-down on their certificate page must list the new one
     rows = await read();
   }
   return rows
@@ -290,6 +317,12 @@ export async function getParticipant(id: number): Promise<ParticipantRow | null>
   if (!Number.isInteger(id) || id <= 0) return null;
   const rows = await db().query(`${PARTICIPANT_SELECT} where p.id = $1`, [id]);
   return rows[0] ? toParticipant(rows[0]) : null;
+}
+
+// Everything one person is listed as at an event: "Participant", "Track winner"…
+export async function personRoles(eventId: number, email: string): Promise<{ id: number; role: Role; award: string | null }[]> {
+  const rows = await db().query(`select p.id, p.role, p.award from participants p where p.event_id = $1 and p.email = $2 order by ${ROLE_ORDER}, p.id`, [eventId, email]);
+  return rows.map((r) => ({ id: r.id, role: r.role, award: r.award }));
 }
 
 export async function getEvent(id: number): Promise<EventRecord | null> {

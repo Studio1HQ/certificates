@@ -209,6 +209,7 @@ export async function importParticipants(eventId: number, _: FormState, form: Fo
   );
   const added = rows.filter((x) => x.inserted).length;
   revalidatePath("/organiser", "layout");
+  revalidateTag(CERT_TAG); // an award can change on a certificate that's already out
   // Someone can be listed once per role (participant, Top 30, winner…), so count people and rows separately.
   const people = new Set(r.map((x) => x.email)).size;
   const attended = new Set(r.filter((x) => x.checkedIn).map((x) => x.email)).size;
@@ -344,6 +345,7 @@ async function deliver(eventId: number, list: Recipient[]): Promise<FormState> {
   if (!emailConfigured()) return { error: "Email isn't set up yet. Add RESEND_API_KEY and EMAIL_FROM." };
   const event = await getEvent(eventId);
   if (!event) return { error: "Event not found." };
+  if (!event.published) return { error: "Make the event live first. Until then the links in the emails won't open." };
   if (!list.length) return { ok: "Everyone has already been emailed." };
   const results = await sendCertificateEmails(event, list, await getOrigin());
   // One statement for the whole batch, however many people were emailed.

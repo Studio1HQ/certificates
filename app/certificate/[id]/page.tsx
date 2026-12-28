@@ -7,16 +7,24 @@ import { SecretLogo } from "@/components/SecretLogo";
 import { ThemeToggle } from "@/components/organiser/ThemeToggle";
 import { Certificate, VerifiedTick } from "@/components/Certificate";
 import { CertificateActions } from "@/components/CertificateActions";
+import { CertificateSwitch } from "@/components/CertificateSwitch";
 import { TrackView } from "@/components/TrackView";
-import { getCertificate } from "@/lib/data";
+import { isAdmin } from "@/lib/admin-session";
+import { getCertificate, personCertificates } from "@/lib/data";
 import { getOrigin } from "@/lib/site";
 import { studio1Links } from "@/lib/studio1";
 import { credentialName, formatDate, formatIssued, isVenue, ROLE_LABELS, shortHash } from "@/lib/types";
 
 type Props = { params: Promise<{ id: string }> };
 
+// Until its event is live, a certificate opens only for a signed-in organiser.
+async function visible(id: string) {
+  const cert = await getCertificate(id);
+  return cert && (cert.event.published || (await isAdmin())) ? cert : null;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const cert = await getCertificate((await params).id);
+  const cert = await visible((await params).id);
   if (!cert) return { title: "Certificate not found" };
   const title = `${cert.name} · ${cert.event.name}`;
   const description = `Verified Studio1 ${credentialName(cert.role).toLowerCase()} issued to ${cert.name} for ${cert.event.name}${cert.event.startsOn ? `, ${formatDate(cert.event.startsOn)}` : ""}. Certificate ID ${cert.id}.`;
@@ -31,13 +39,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CertificatePage({ params }: Props) {
-  const cert = await getCertificate((await params).id);
+  const cert = await visible((await params).id);
   if (!cert) notFound();
   const { event } = cert;
   const revoked = Boolean(cert.revokedAt);
   const date = event.startsOn ? formatDate(event.startsOn) : "";
   const issued = formatIssued(cert.issuedAt);
   const credential = credentialName(cert.role);
+
+  // The switch is an extra: the certificate still opens if this lookup fails.
+  const all = await personCertificates(cert.id).catch(() => []);
+  const others = all.some((c) => c.id !== cert.id);
 
   const url = `${await getOrigin()}/certificate/${cert.id}`;
   const qrSvg = await QRCode.toString(url, {
@@ -114,10 +126,13 @@ export default async function CertificatePage({ params }: Props) {
           </p>
         )}
 
+        {others ? <CertificateSwitch current={cert} options={all} /> : null}
+
         {!revoked ? (
           <>
-            <TrackView id={cert.id} />
+            <TrackView key={`view-${cert.id}`} id={cert.id} />
             <CertificateActions
+              key={cert.id}
               name={cert.name}
               id={cert.id}
               url={url}

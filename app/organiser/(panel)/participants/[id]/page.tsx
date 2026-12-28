@@ -6,10 +6,11 @@ import { Avatar } from "@/components/organiser/AttendeeTable";
 import { BackLink } from "@/components/organiser/BackLink";
 import { ActionButton } from "@/components/organiser/forms";
 import { ParticipantForm } from "@/components/organiser/ParticipantForm";
-import { getCertificate, getEvent, getParticipant } from "@/lib/data";
+import { PersonSwitch } from "@/components/organiser/PersonSwitch";
+import { getCertificate, getEvent, getParticipant, personRoles } from "@/lib/data";
 import { emailConfigured } from "@/lib/email";
 import { getOrigin } from "@/lib/site";
-import { credentialName, eventTitle, formatDate, ROLE_LABELS } from "@/lib/types";
+import { certificateFor, credentialName, eventTitle, formatDate, ROLE_LABELS } from "@/lib/types";
 
 export const metadata = { title: "Attendee" };
 
@@ -25,6 +26,7 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
   const event = await getEvent(p.eventId);
   if (!event) notFound();
   const mail = emailConfigured();
+  const roles = await personRoles(p.eventId, p.email);
   const cert = p.certificateId ? await getCertificate(p.certificateId) : null;
   const url = cert ? `${await getOrigin()}/certificate/${cert.id}` : "";
   const qr = cert ? await QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: "#111111", light: "#00000000" } }) : "";
@@ -43,9 +45,12 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
 
       <div className="o-split">
         <section className="o-card">
-          <header className="o-card-head">
-            <h2>Certificate</h2>
-            <p>{credentialName(p.role)}</p>
+          <header className="o-card-head o-card-pick">
+            <div>
+              <h2>Certificate</h2>
+              <p>{credentialName(p.role)}</p>
+            </div>
+            {roles.length > 1 ? <PersonSwitch id={p.id} options={roles.map((r) => ({ id: r.id, label: certificateFor(r.role, r.award) }))} /> : null}
           </header>
 
           {p.certificateId ? (
@@ -126,7 +131,7 @@ export default async function ParticipantPage({ params }: { params: Promise<{ id
               <h2>Details</h2>
               <p>Changing the name also updates their certificate.</p>
             </header>
-            <ParticipantForm p={p} />
+            <ParticipantForm key={p.id} p={p} />
           </section>
 
           <section className="o-card o-card-row">

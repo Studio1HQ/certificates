@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Certificate } from "@/components/Certificate";
-import { ROLES, ROLE_LABELS, credentialName, type CertificateRecord, type EventRecord, type Role } from "@/lib/types";
+import { ROLES, ROLE_LABELS, certificateFor, credentialName, type CertificateRecord, type EventRecord, type Role } from "@/lib/types";
 
 export type PreviewPerson = { id: number; name: string; email: string; role: Role; award: string | null; certificateId: string | null };
+
+const SAMPLE_AWARD: Partial<Record<Role, string>> = { winner: "1st Place", runner_up: "2nd Place", track_winner: "AI Agents" };
 
 // Live preview of the certificate, redrawn as the event form changes.
 // Organisers can preview with a sample name or with a real attendee from the database.
@@ -20,21 +22,24 @@ export function CertificatePreview({
   const [personId, setPersonId] = useState<number | "sample">(first ? first.id : "sample");
   const [name, setName] = useState(first?.name ?? "Aarav Sharma");
   const [role, setRole] = useState<Role>(first?.role ?? "participant");
-  const [award, setAward] = useState(first?.award ?? "1st Place");
+  const [award, setAward] = useState(first?.award ?? "");
   const [qr, setQr] = useState("");
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
 
   const person = personId === "sample" ? null : people.find((p) => p.id === personId) ?? null;
+  // One entry per person; what they hold is chosen with the certificate drop-down.
+  const names = people.filter((p, i) => people.findIndex((x) => x.email === p.email) === i);
+  const held = person ? people.filter((p) => p.email === person.email) : [];
+  const rest = ROLES.filter((r) => !held.some((h) => h.role === r));
   const year = /^\d{4}/.test(event.startsOn) ? event.startsOn.slice(0, 4) : String(new Date().getFullYear());
-  const id = person?.certificateId ?? `S1-${year}-0001`;
+  const real = person?.role === role ? person : null; // showing a certificate they really hold, not a try-out
+  const id = real?.certificateId ?? `S1-${year}-0001`;
 
   function pick(value: string) {
     if (value === "sample") {
       setPersonId("sample");
       setName("Aarav Sharma");
-      setRole("participant");
-      setAward("1st Place");
       return;
     }
     const p = people.find((x) => x.id === Number(value));
@@ -42,7 +47,14 @@ export function CertificatePreview({
     setPersonId(p.id);
     setName(p.name);
     setRole(p.role);
-    setAward(p.award ?? "1st Place");
+    setAward(p.award ?? SAMPLE_AWARD[p.role] ?? "");
+  }
+
+  function showAs(next: Role) {
+    const own = held.find((p) => p.role === next);
+    if (own) return pick(String(own.id));
+    setRole(next);
+    setAward(SAMPLE_AWARD[next] ?? "");
   }
 
   useEffect(() => {
@@ -69,9 +81,29 @@ export function CertificatePreview({
 
   return (
     <section className="o-card o-preview">
-      <header className="o-card-head">
-        <h2>Certificate preview</h2>
-        <p>{credentialName(role)}. Updates as you edit.</p>
+      <header className="o-card-head o-card-pick">
+        <div>
+          <h2>Certificate preview</h2>
+          <p>{credentialName(role)}. Updates as you edit.</p>
+        </div>
+        <select className="o-select o-select-pick" aria-label="Certificate to preview" value={role} onChange={(e) => showAs(e.target.value as Role)}>
+          {held.length ? (
+            <optgroup label="Their certificates">
+              {held.map((p) => (
+                <option key={p.role} value={p.role}>
+                  {certificateFor(p.role, p.award)}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          <optgroup label={held.length ? "Try another" : "Preview as"}>
+            {rest.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </optgroup>
+        </select>
       </header>
 
       <div className="o-preview-frame">
@@ -81,33 +113,22 @@ export function CertificatePreview({
       <div className="o-grid">
         <label className="o-field o-span-2">
           <span>Preview with</span>
-          <select className="o-select" value={String(personId)} onChange={(e) => pick(e.target.value)}>
+          <select className="o-select" value={person ? String(names.find((p) => p.email === person.email)?.id) : "sample"} onChange={(e) => pick(e.target.value)}>
             <option value="sample">Sample name</option>
             {people.length ? (
-              <optgroup label={`Attendees (${people.length})`}>
-                {people.map((p) => (
+              <optgroup label={`Attendees (${names.length})`}>
+                {names.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} · {p.email}
-                    {p.certificateId ? ` · ${p.certificateId}` : ""}
                   </option>
                 ))}
               </optgroup>
             ) : null}
           </select>
         </label>
-        <label className="o-field">
+        <label className="o-field o-span-2">
           <span>Preview name</span>
           <input className="o-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Recipient name" />
-        </label>
-        <label className="o-field">
-          <span>Preview as</span>
-          <select className="o-select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
         </label>
         {role === "winner" || role === "runner_up" || role === "track_winner" ? (
           <label className="o-field o-span-2">
@@ -117,10 +138,10 @@ export function CertificatePreview({
         ) : null}
       </div>
       <p className="o-hint">
-        {person?.certificateId
-          ? `Showing ${person.name}'s real certificate ID and QR code.`
+        {real?.certificateId
+          ? `Showing ${real.name}'s real certificate ID and QR code.`
           : person
-            ? `${person.name} doesn't have a certificate yet, so a sample ID and QR code are shown.`
+            ? `${person.name} doesn't have this certificate, so a sample ID and QR code are shown.`
             : "The preview uses a sample ID and QR code. Real certificates get their own when generated."}
       </p>
     </section>

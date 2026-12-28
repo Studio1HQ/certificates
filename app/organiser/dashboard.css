@@ -190,15 +190,19 @@ html[data-o-theme="dark"]:has(.o-app) body { background: #1c1c1c; }
 
 /* ---------- Summary cards ---------- */
 
-/* One strip: each number, with the action that moves it forward under it. */
-.o-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: var(--lift); }
-.o-sum-item { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px 16px 16px; }
-.o-sum-item + .o-sum-item { border-left: 1px solid var(--line-soft); }
-.o-sum-item > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 10px; }
-.o-sum-item h2 { grid-column: 1 / -1; color: var(--muted); font-size: var(--sm); font-weight: 500; letter-spacing: 0; }
-.o-sum-item strong { font-size: var(--xl); font-weight: 600; line-height: 32px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.o-sum-item p { color: var(--faint); font-size: var(--xs); line-height: 16px; }
-.o-sum-item > .o-btn { align-self: flex-start; }
+/* A tile for each number: what it counts and its action on top, the number and a note under it. */
+.o-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
+.o-sum-item { padding: 12px 12px 16px 16px; border: 1px solid var(--line-soft); border-radius: 16px; background: var(--card); }
+html[data-o-theme="dark"] .o-sum-item { border-color: transparent; }
+.o-sum-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 16px; }
+.o-sum-item h2 { font-size: var(--sm); font-weight: 500; letter-spacing: 0; }
+.o-sum-value { display: flex; align-items: baseline; gap: 8px; }
+.o-sum-item strong { font-size: var(--xl); font-weight: 600; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.o-sum-item p { min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.o-sum-item .o-btn { height: 28px; padding: 0 12px; border-color: transparent; box-shadow: none; font-size: var(--xs); }
+.o-sum-item .o-btn:not(.o-btn-primary) { background: var(--tile); }
+.o-sum-item .o-btn:not(.o-btn-primary):hover { background: var(--line); }
+html[data-o-theme="dark"] .o-sum-item .o-btn:not(.o-btn-primary):hover { background: #363636; }
 
 /* ---------- Attendee list ---------- */
 
@@ -302,6 +306,10 @@ textarea.o-input { height: auto; padding: 8px 12px; line-height: 20px; resize: v
 /* a role in the list: plain text until you point at it */
 .o-select-bare { width: auto; field-sizing: content; height: 28px; margin-left: -8px; padding: 0 26px 0 8px; border-color: transparent; background-color: transparent; background-position: right 8px center; cursor: pointer; }
 .o-select-bare:hover { background-color: var(--hover); }
+/* A small drop-down at the right of a card's heading. */
+.o-card-pick { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.o-card-pick > div { min-width: 0; }
+.o-select-pick { flex: none; width: auto; max-width: 60%; height: 32px; border-radius: 999px; font-weight: 500; }
 
 .o-radios { gap: 8px; }
 .o-radios > span { margin-bottom: 6px; }
@@ -411,17 +419,17 @@ textarea.o-input { height: auto; padding: 8px 12px; line-height: 20px; resize: v
 @keyframes o-pulse { 50% { opacity: 0.5; } }
 .o-sk-title { width: min(320px, 70%); height: 28px; }
 .o-sk-line { width: min(240px, 50%); height: 16px; margin: 8px 0 32px; }
-.o-sk-card { height: 122px; border-radius: 12px; }
+.o-sk-card { height: 104px; border-radius: 16px; }
 .o-sk-list { height: 320px; border-radius: 12px; }
 
 /* ---------- Smaller screens ---------- */
 
+@media (max-width: 1260px) {
+  .o-sum { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 1180px) {
   .o-editor { grid-template-columns: minmax(0, 1fr); }
   .o-editor-side { position: static; order: -1; }
-  .o-sum { grid-template-columns: 1fr 1fr; }
-  .o-sum-item:nth-child(3) { border-left: 0; }
-  .o-sum-item:nth-child(n + 3) { border-top: 1px solid var(--line-soft); }
 }
 @media (max-width: 900px) {
   .o-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
@@ -467,10 +475,7 @@ textarea.o-input { height: auto; padding: 8px 12px; line-height: 20px; resize: v
   .o-toolbar-end { width: 100%; }
   .o-toolbar-end > :is(.o-btn, .o-action),
   .o-toolbar-end .o-action > .o-btn { flex: 1; }
-  .o-sum { grid-template-columns: minmax(0, 1fr); }
-  .o-sum-item { flex-direction: row; align-items: center; }
-  .o-sum-item + .o-sum-item { border-top: 1px solid var(--line-soft); border-left: 0; }
-  .o-sum-item > .o-btn { align-self: center; }
+  .o-sum { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .o-grid { grid-template-columns: minmax(0, 1fr); }
   .o-card-row { flex-direction: column; align-items: stretch; gap: 16px; }
   .o-erow { flex-wrap: wrap; gap: 8px 12px; }

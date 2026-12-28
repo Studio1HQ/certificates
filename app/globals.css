@@ -82,23 +82,45 @@ h1 {
 
 .lookup input::placeholder { color: #a1a1aa; }
 
+/* The main button: glass in the logo's orange (#f97316), with a light edge, a shine along the top and a
+   soft shade at the bottom. The faint shadow under the letters keeps white text crisp on orange. */
 .btn-primary {
   height: 40px;
-  border: 0;
+  border: 2px solid #ff9a50;
   border-radius: 12px;
-  background: #c2410c;
+  background: linear-gradient(180deg, #ff832b 0%, #f97316 50%, #ea580c 100%);
   color: #ffffff;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  transition: background 0.15s ease, transform 0.05s ease;
+  text-shadow: 0 1px 1px rgba(124, 45, 18, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 6px rgba(140, 45, 10, 0.35),
+    0 1px 2px rgba(234, 88, 12, 0.25);
+  transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease;
 }
 
-.btn-primary:hover:not(:disabled) { background: #9a3412; }
-.btn-primary:active:not(:disabled) { transform: translateY(1px); }
-.btn-primary:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 6px rgba(140, 45, 10, 0.35),
+    0 4px 12px rgba(234, 88, 12, 0.3);
+}
 
-.btn-primary:disabled { opacity: 0.5; cursor: default; }
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.95);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+/* Only while it's working, and its label says so ("Searching…", "Preparing PDF…"), so it stays readable. */
+.btn-primary:disabled { cursor: default; }
 
 .notice {
   margin: 16px 0 0;
@@ -191,6 +213,7 @@ h1 {
 .btn-download svg,
 .btn-ghost svg { width: 18px; height: 18px; flex: none; }
 
+.btn-download { white-space: nowrap; }
 .btn-download .chev { width: 16px; height: 16px; margin-left: 2px; opacity: 0.85; }
 
 .btn-ghost {
@@ -761,15 +784,6 @@ svg {
 
 /* ---------- Lookup: several certificates ---------- */
 
-.found { width: min(360px, 100%); margin-top: 20px; }
-.found p { margin: 0 0 8px; font-size: 13px; color: #71717a; text-align: center; }
-.found ul { margin: 0; padding: 0; list-style: none; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; }
-.found li + li { border-top: 1px solid #f4f4f5; }
-.found a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; color: inherit; text-decoration: none; transition: background 0.15s ease; }
-.found a:hover { background: #fafafa; }
-.found strong { display: block; font-size: 14px; font-weight: 600; }
-.found small { display: block; margin-top: 2px; font-size: 12px; color: #71717a; }
-.found svg { width: 16px; height: 16px; flex: none; fill: none; stroke: #a1a1aa; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- Revoked certificates ---------- */
 
@@ -1137,17 +1151,11 @@ html[data-o-theme="dark"] .lookup-eye:hover { background: rgba(255, 255, 255, 0.
 html[data-o-theme="dark"] .login-badge { background: var(--g-raise); border-color: var(--g-line); color: var(--g-muted); }
 html[data-o-theme="dark"] .notice { color: var(--g-muted); }
 html[data-o-theme="dark"] .notice-error { color: #f87171; }
-html[data-o-theme="dark"] .lookup-card,
-html[data-o-theme="dark"] .found ul { background: var(--g-card); border-color: var(--g-line-soft); box-shadow: none; }
+html[data-o-theme="dark"] .lookup-card { background: var(--g-card); border-color: var(--g-line-soft); box-shadow: none; }
 html[data-o-theme="dark"] .lookup-card strong,
-html[data-o-theme="dark"] .lookup-email,
-html[data-o-theme="dark"] .found strong { color: var(--g-text); }
-html[data-o-theme="dark"] .lookup-card p,
-html[data-o-theme="dark"] .found small,
-html[data-o-theme="dark"] .found p { color: var(--g-muted); }
-html[data-o-theme="dark"] .lookup-card ul,
-html[data-o-theme="dark"] .found li + li { border-color: var(--g-line-soft); color: var(--g-faint); }
-html[data-o-theme="dark"] .found a:hover { background: var(--g-raise); }
+html[data-o-theme="dark"] .lookup-email { color: var(--g-text); }
+html[data-o-theme="dark"] .lookup-card p { color: var(--g-muted); }
+html[data-o-theme="dark"] .lookup-card ul { border-color: var(--g-line-soft); color: var(--g-faint); }
 
 html[data-o-theme="dark"] .btn-ghost { background: var(--g-raise); border-color: var(--g-line); color: var(--g-text) !important; }
 html[data-o-theme="dark"] .btn-ghost:hover { background: #34343a; }
@@ -1465,23 +1473,20 @@ html[data-o-theme="dark"] .home-foot a:hover { color: #ffffff; }
 .find-field input::placeholder { color: #78716c; opacity: 1; }
 .find-field input:focus { border-color: #ea580c; box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18); }
 .find-field input[aria-invalid="true"] { border-color: #b91c1c; }
-.find-field .btn-primary { flex: none; min-width: 138px; height: 48px; padding: 0 18px; font-size: 15px; }
-.find-field .btn-primary:disabled { opacity: 1; background: #e7e2db; color: #57534e; }
+.find-field .btn-primary { flex: none; min-width: 146px; height: 48px; padding: 0 18px; font-size: 15px; }
 .find-foot { margin: 28px 0 0; font-size: 13px; line-height: 1.5; color: #78716c; }
 .find-foot a { color: #44403c; text-underline-offset: 3px; }
 
 .find .notice { margin-top: 12px; text-align: left; }
-.find .lookup-card, .find .found { width: 100%; margin-top: 16px; }
+.find .lookup-card { width: 100%; margin-top: 16px; }
 .find .lookup-card { box-shadow: none; }
 .find .lookup-card a { color: #c2410c; }
-.find .found p { text-align: left; }
 
 html[data-o-theme="dark"] .find h1 { color: var(--g-text); }
 html[data-o-theme="dark"] .find label, html[data-o-theme="dark"] .find-foot { color: var(--g-muted); }
 html[data-o-theme="dark"] .find-foot a { color: var(--g-text); }
 html[data-o-theme="dark"] .find-field input { background: var(--g-raise); border-color: #6b6b75; color: var(--g-text); }
 html[data-o-theme="dark"] .find-field input::placeholder { color: var(--g-muted); }
-html[data-o-theme="dark"] .find-field .btn-primary:disabled { background: var(--g-raise); color: var(--g-muted); }
 html[data-o-theme="dark"] .find .lookup-card a { color: #fdba74; }
 
 /* The event ticket stands in the bottom corner, in the page's flow, so it never covers the form. */
@@ -1511,6 +1516,34 @@ html[data-o-theme="dark"] .find .lookup-card a { color: #fdba74; }
 .verify-hero .menu { left: 0; width: min(300px, calc(100vw - 32px)); transform: none; animation-name: card-in; }
 
 /* Share buttons on the page */
+/* Which of the person's certificates is shown, downloaded and shared. */
+.switch { position: relative; margin-top: 20px; }
+.verify-hero .switch + .actions { margin-top: 10px; }
+.switch-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 13px 9px 14px; border: 1px solid #e4e4e7; border-radius: 12px; background: #ffffff; color: #27272a; text-align: left; transition: background 0.15s ease, border-color 0.15s ease; }
+.switch-btn:hover, .switch-btn[aria-expanded="true"] { background: #fafafa; border-color: #d4d4d8; }
+.switch-btn:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; }
+.switch-btn span { min-width: 0; }
+.switch-btn small { display: block; color: #78716c; font-size: 12px; line-height: 16px; }
+.verify-hero .switch-btn strong { display: block; overflow: hidden; color: inherit; font-size: 15px; font-weight: 600; line-height: 20px; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.switch-btn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: #78716c; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.switch-menu { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: min(360px, 60svh); padding: 5px; overflow-y: auto; border: 1px solid #e7e5e4; border-radius: 12px; background: #ffffff; box-shadow: 0 16px 40px -16px rgba(17, 17, 17, 0.28); animation: card-in 0.14s ease-out; }
+.switch-menu > div + div { margin-top: 5px; padding-top: 5px; border-top: 1px solid #efedea; }
+.verify-hero .switch-menu p { margin: 0; padding: 6px 10px 4px; color: #78716c; font-size: 12px; line-height: 16px; }
+.switch-menu ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.switch-menu a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 8px; color: #27272a; font-size: 14px; line-height: 20px; text-decoration: none; }
+.switch-menu a:hover, .switch-menu a[aria-current] { background: #f5f5f4; }
+.verify-hero .switch-menu strong { color: inherit; font-weight: 500; }
+.verify-hero .switch-menu a[aria-current] strong { font-weight: 600; }
+.switch-menu small { flex: none; color: #78716c; font-size: 12px; font-variant-numeric: tabular-nums; }
+html[data-o-theme="dark"] .switch-btn { background: var(--g-raise); border-color: var(--g-line); color: var(--g-text); }
+html[data-o-theme="dark"] .switch-btn:is(:hover, [aria-expanded="true"]) { background: #34343a; }
+html[data-o-theme="dark"] .switch :is(small, p) { color: var(--g-muted); }
+html[data-o-theme="dark"] .switch-btn svg { stroke: var(--g-muted); }
+html[data-o-theme="dark"] .switch-menu { background: #1f1f1f; border-color: var(--g-line); }
+html[data-o-theme="dark"] .switch-menu > div + div { border-color: var(--g-line); }
+html[data-o-theme="dark"] .switch-menu a { color: var(--g-text); }
+html[data-o-theme="dark"] .switch-menu a:is(:hover, [aria-current]) { background: var(--g-raise); }
+
 .quick { grid-column: 1 / -1; margin-top: 8px; }
 .verify-hero .quick-head { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 13px; line-height: 1.4; }
 .quick-head span:last-child { text-align: right; color: #c2410c; }
@@ -1586,8 +1619,11 @@ html[data-o-theme="dark"] .next a { color: var(--g-text); }
   .verify-hero h1 { font-size: 27px; }
   .verify-hero p { font-size: 14px; }
   .verify-hero .actions { margin-top: 16px; }
+  .switch { margin-top: 12px; }
+  .switch-btn { padding-block: 5px; }
   .vc { padding-top: 12px; row-gap: 16px; }
   .vc-info .details > div, .vc-info .details > div:last-child { padding: 7px 0; }
+  .vc:has(.switch) .vc-info .details > div { padding: 6px 0; }
 }
 
 /* ---------- Organiser sign in: the Studio1 dashboard's ---------- */
@@ -1605,8 +1641,8 @@ html[data-o-theme="dark"] .next a { color: var(--g-text); }
 .signin label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; line-height: 20px; }
 .signin input[name="password"] { width: 100%; height: 44px; padding: 0 44px 0 12px; border: 1px solid #e7e5e4; border-radius: 8px; background: #faf9f7; color: #1c1917; font-size: 16px; outline: none; transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
 .signin input[name="password"]:focus { border-color: #a8a29e; background: #ffffff; box-shadow: 0 0 0 3px rgba(28, 25, 23, 0.07); }
-.signin .btn-primary { width: 100%; height: 44px; margin-top: 16px; border-radius: 8px; background: #141414; color: #ffffff; font-size: 15px; font-weight: 500; transition: opacity 0.15s ease; }
-.signin .btn-primary:hover:not(:disabled) { background: #141414; opacity: 0.9; }
+.signin .btn-primary { width: 100%; height: 44px; margin-top: 16px; border: 0; border-radius: 8px; background: #141414; box-shadow: none; color: #ffffff; text-shadow: none; font-size: 15px; font-weight: 500; transition: opacity 0.15s ease; }
+.signin .btn-primary:is(:hover, :active):not(:disabled) { box-shadow: none; filter: none; opacity: 0.9; }
 .signin .btn-primary:disabled { opacity: 0.6; }
 .signin .signin-error { margin: 12px 0 0; color: #c42323; }
 html[data-o-theme="dark"] .signin { background: #141414; color: #ededed; }

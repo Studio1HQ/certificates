@@ -23,19 +23,21 @@ async function capture(width: number) {
 }
 
 // Rendering takes a moment, so the copy is prepared in advance and reused.
-let prepared: Promise<Blob> | null = null;
+// Kept with its certificate's ID, because one visit can show several certificates.
+let prepared: { id: string; blob: Promise<Blob> } | null = null;
 
-function prepareCopy() {
-  if (!prepared) {
-    prepared = capture(2400)
+function prepareCopy(id: string) {
+  if (prepared?.id !== id) {
+    const blob = capture(2400)
       .then((png) => fetch(png))
       .then((r) => r.blob())
       .catch((err) => {
-        prepared = null;
+        if (prepared?.id === id) prepared = null;
         throw err;
       });
+    prepared = { id, blob };
   }
-  return prepared;
+  return prepared!.blob;
 }
 
 // The A4 PDF, as a file: used for downloads and for attaching to shares.
@@ -119,7 +121,7 @@ export function CertificateActions({ name, id, url, issuedAt, share }: { name: s
     setError("");
     try {
       if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Clipboard images not supported");
-      const blob = prepareCopy();
+      const blob = prepareCopy(id);
       try {
         // Passing the promise keeps the click's permission in Safari while the image renders.
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
@@ -148,7 +150,7 @@ export function CertificateActions({ name, id, url, issuedAt, share }: { name: s
           aria-expanded={open}
           disabled={busy !== null}
           onClick={() => {
-            if (!open) prepareCopy().catch(() => {});
+            if (!open) prepareCopy(id).catch(() => {});
             setOpen((v) => !v);
           }}
         >
@@ -156,9 +158,11 @@ export function CertificateActions({ name, id, url, issuedAt, share }: { name: s
             <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           {busy === "copy" ? "Copying image…" : busy ? `Preparing ${busy.toUpperCase()}…` : imageCopied ? "Image copied" : "Download"}
-          <svg className="chev" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {busy || imageCopied ? null : (
+            <svg className="chev" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
         </button>
         {open ? (
           <div className="menu" role="menu">
@@ -198,14 +202,14 @@ export function CertificateActions({ name, id, url, issuedAt, share }: { name: s
       <ShareDialog
         open={sharing}
         onOpen={() => {
-          prepareCopy().catch(() => {});
+          prepareCopy(id).catch(() => {});
           setSharing(true);
         }}
         onClose={() => setSharing(false)}
         url={url}
         id={id}
         info={share}
-        getImage={prepareCopy}
+        getImage={() => prepareCopy(id)}
         getPdf={() => makePdf(name, id, url)}
         fileBase={base}
       />

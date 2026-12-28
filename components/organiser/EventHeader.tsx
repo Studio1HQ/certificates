@@ -29,8 +29,8 @@ export function EventHeader({ event }: { event: EventSummary }) {
             confirmTitle={live ? "Take this event offline?" : "Make this event live?"}
             confirm={
               live
-                ? "Attendees won't be able to find their certificates until you make it live again. Certificate links already shared keep working."
-                : "Attendees will be able to find their certificates on the site with their email."
+                ? "Nobody will be able to find or open its certificates until you make it live again, including links already shared."
+                : "Attendees will be able to find their certificates with their email, and certificate links will open."
             }
             confirmLabel={live ? "Take offline" : "Go live"}
             danger={live}
