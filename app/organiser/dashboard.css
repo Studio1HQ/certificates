@@ -351,7 +351,7 @@ textarea.o-input { height: auto; padding: 8px 12px; line-height: 20px; resize: v
 .o-preview-frame .cert { pointer-events: none; }
 .o-preview .o-hint { margin-top: 12px; }
 .o-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.o-split aside { display: grid; gap: 16px; }
+.o-split > aside { display: grid; gap: 16px; }
 
 /* ---------- Windows ---------- */
 

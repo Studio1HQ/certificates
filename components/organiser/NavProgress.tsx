@@ -19,7 +19,8 @@ export function NavProgress() {
       // The export answers with a file, so there's no page change to wait for.
       if (url.origin !== window.location.origin || url.pathname.endsWith("/export")) return;
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
-      setFrom(`${window.location.pathname}?${window.location.search.slice(1)}`);
+      // Written the same way as "here", so a search with spaces still matches.
+      setFrom(`${window.location.pathname}?${new URLSearchParams(window.location.search)}`);
       clearTimeout(timer);
       timer = setTimeout(() => setFrom(null), 12_000); // never left hanging
     };
@@ -29,6 +30,9 @@ export function NavProgress() {
       clearTimeout(timer);
     };
   }, []);
+
+  // The page has changed, so that click is done: coming back later mustn't start the bar again.
+  useEffect(() => setFrom(null), [here]);
 
   return (
     <div className={`o-progress${from !== null && from === here ? " is-busy" : ""}`} aria-hidden="true">

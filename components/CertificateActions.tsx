@@ -80,13 +80,14 @@ export function CertificateActions({ name, id, url, issuedAt, share }: { name: s
 
   const base = `Studio1-Certificate-${name.replace(/[^\p{L}\p{N}]+/gu, "-")}-${id}`;
 
-  const issued = new Date(issuedAt);
+  // In India, like the issue date printed on the certificate.
+  const issued = (part: "year" | "month") => new Intl.DateTimeFormat("en-GB", { [part]: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(issuedAt));
   const profileUrl = `https://www.linkedin.com/profile/add?${new URLSearchParams({
     startTask: "CERTIFICATION_NAME",
     name: `${share.credential} · ${share.event}`,
     organizationName: "Studio1",
-    issueYear: String(issued.getUTCFullYear()),
-    issueMonth: String(issued.getUTCMonth() + 1),
+    issueYear: issued("year"),
+    issueMonth: issued("month"),
     certUrl: url,
     certId: id,
   })}`;

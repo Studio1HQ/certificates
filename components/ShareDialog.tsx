@@ -198,9 +198,15 @@ export function ShareDialog({
         download(await makeFile(as));
         flash("PDF downloaded. Attach it to your post.");
       } else {
-        const item: Record<string, Blob> = { "image/png": await getImage() };
-        if (network === "facebook") item["text/plain"] = new Blob([caption], { type: "text/plain" });
-        await navigator.clipboard.write([new ClipboardItem(item)]);
+        const image = getImage();
+        const text: Record<string, Blob> = network === "facebook" ? { "text/plain": new Blob([caption], { type: "text/plain" }) } : {};
+        try {
+          // Passing the promise keeps the click's permission in Safari while the image renders.
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": image, ...text })]);
+        } catch {
+          // Browsers that don't accept a promise get the finished image instead.
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": await image, ...text })]);
+        }
         flash(`Image copied. Press ${isMac ? "⌘" : "Ctrl"} + V in your post to attach it.`);
       }
     } catch {
@@ -208,8 +214,10 @@ export function ShareDialog({
     } finally {
       setBusy(false);
     }
-    const win = window.open(links[network], "_blank", "noopener,noreferrer,width=760,height=760");
-    if (!win) window.location.href = links[network];
+    // Not "noopener": with it, open() always answers null, which looks the same as a blocked window.
+    const win = window.open(links[network], "_blank", "width=760,height=760");
+    if (win) win.opener = null;
+    else window.location.href = links[network];
   }
 
   return (
