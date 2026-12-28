@@ -23,19 +23,21 @@ async function capture(width: number) {
 }
 
 // Rendering takes a moment, so the copy is prepared in advance and reused.
-let prepared: Promise<Blob> | null = null;
+// Kept with its certificate's ID, because one visit can show several certificates.
+let prepared: { id: string; blob: Promise<Blob> } | null = null;
 
-function prepareCopy() {
-  if (!prepared) {
-    prepared = capture(2400)
+function prepareCopy(id: string) {
+  if (prepared?.id !== id) {
+    const blob = capture(2400)
       .then((png) => fetch(png))
       .then((r) => r.blob())
       .catch((err) => {
-        prepared = null;
+        if (prepared?.id === id) prepared = null;
         throw err;
       });
+    prepared = { id, blob };
   }
-  return prepared;
+  return prepared!.blob;
 }
 
 // The A4 PDF, as a file: used for downloads and for attaching to shares.
@@ -56,7 +58,7 @@ function save(href: string, filename: string) {
   link.click();
 }
 
-export function CertificateActions({ name, id, url, share }: { name: string; id: string; url: string; share: ShareInfo }) {
+export function CertificateActions({ name, id, url, issuedAt, share }: { name: string; id: string; url: string; issuedAt: string; share: ShareInfo }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<Format | null>(null);
   const [imageCopied, setImageCopied] = useState(false);
@@ -79,6 +81,18 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
   }, [open]);
 
   const base = `Studio1-Certificate-${name.replace(/[^\p{L}\p{N}]+/gu, "-")}-${id}`;
+
+  // In India, like the issue date printed on the certificate.
+  const issued = (part: "year" | "month") => new Intl.DateTimeFormat("en-GB", { [part]: "numeric", timeZone: "Asia/Kolkata" }).format(new Date(issuedAt));
+  const profileUrl = `https://www.linkedin.com/profile/add?${new URLSearchParams({
+    startTask: "CERTIFICATION_NAME",
+    name: `${share.credential} · ${share.event}`,
+    organizationName: "Studio1",
+    issueYear: issued("year"),
+    issueMonth: issued("month"),
+    certUrl: url,
+    certId: id,
+  })}`;
 
   async function download(format: Format) {
     setOpen(false);
@@ -107,7 +121,7 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
     setError("");
     try {
       if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("Clipboard images not supported");
-      const blob = prepareCopy();
+      const blob = prepareCopy(id);
       try {
         // Passing the promise keeps the click's permission in Safari while the image renders.
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
@@ -136,7 +150,7 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
           aria-expanded={open}
           disabled={busy !== null}
           onClick={() => {
-            if (!open) prepareCopy().catch(() => {});
+            if (!open) prepareCopy(id).catch(() => {});
             setOpen((v) => !v);
           }}
         >
@@ -144,9 +158,11 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
             <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15.5h12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           {busy === "copy" ? "Copying image…" : busy ? `Preparing ${busy.toUpperCase()}…` : imageCopied ? "Image copied" : "Download"}
-          <svg className="chev" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {busy || imageCopied ? null : (
+            <svg className="chev" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
         </button>
         {open ? (
           <div className="menu" role="menu">
@@ -175,27 +191,25 @@ export function CertificateActions({ name, id, url, share }: { name: string; id:
         ) : null}
       </div>
 
-      <button
-        type="button"
-        className="btn-ghost"
-        onClick={() => {
-          prepareCopy().catch(() => {});
-          setSharing(true);
-        }}
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 12.5V3.5m0 0L6.5 7M10 3.5L13.5 7M5 10.5v4A2 2 0 0 0 7 16.5h6a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Adds it to the person's LinkedIn profile, under Licenses & certifications. */}
+      <a className="btn-ghost" href={profileUrl} target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="in-mark">
+          <path d="M17 1.5H3A1.5 1.5 0 0 0 1.5 3v14A1.5 1.5 0 0 0 3 18.500h14a1.500 1.500 0 0 0 1.500-1.500V3A1.500 1.500 0 0 0 17 1.500zM6.600 15.800H4.100V7.800h2.500v8zM5.350 6.700a1.450 1.450 0 1 1 0-2.900 1.450 1.450 0 0 1 0 2.900zM16 15.800h-2.500v-3.900c0-.930-.020-2.130-1.300-2.130s-1.500 1.020-1.500 2.060v3.970H8.200v-8h2.400v1.090h.030c.330-.630 1.150-1.300 2.370-1.300 2.530 0 3 1.670 3 3.840v4.370z" fill="currentColor" />
         </svg>
-        Share
-      </button>
+        Add to profile
+      </a>
 
       <ShareDialog
         open={sharing}
+        onOpen={() => {
+          prepareCopy(id).catch(() => {});
+          setSharing(true);
+        }}
         onClose={() => setSharing(false)}
         url={url}
         id={id}
         info={share}
-        getImage={prepareCopy}
+        getImage={() => prepareCopy(id)}
         getPdf={() => makePdf(name, id, url)}
         fileBase={base}
       />

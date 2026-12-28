@@ -50,13 +50,17 @@ function hostOf(url: string) {
 export function UpcomingCard({ promo }: { promo: Promo }) {
   const key = `s1-promo-dismissed-${promo.id}`;
   const [shown, setShown] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [qr, setQr] = useState("");
   const [torn, setTorn] = useState(false);
   const [tug, setTug] = useState(false);
 
   useEffect(() => {
     try {
-      if (localStorage.getItem(key)) return;
+      if (localStorage.getItem(key)) {
+        setClosed(true);
+        return;
+      }
     } catch {}
     const t = setTimeout(() => setShown(true), 1200);
     return () => clearTimeout(t);
@@ -71,6 +75,7 @@ export function UpcomingCard({ promo }: { promo: Promo }) {
 
   function dismiss() {
     setShown(false);
+    setTimeout(() => setClosed(true), 450); // after the fade
     try {
       localStorage.setItem(key, "1");
     } catch {}
@@ -94,6 +99,8 @@ export function UpcomingCard({ promo }: { promo: Promo }) {
     setTug(true);
     setTimeout(() => setTug(false), 450);
   }
+
+  if (closed) return null;
 
   const open = Boolean(promo.url);
   const host = hostOf(promo.url);

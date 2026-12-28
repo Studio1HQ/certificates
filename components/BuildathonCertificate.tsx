@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import localFont from "next/font/local";
 import type { CSSProperties } from "react";
-import { trackName, formatIssued, ROLE_LABELS, type CertificateRecord } from "@/lib/types";
+import { trackName, formatIssued, nameSize, ROLE_LABELS, type CertificateRecord } from "@/lib/types";
 
 // Buildathon 2026 certificate: orange contour panel with the Victoria Memorial, ivory paper, wax seal.
 // Chosen per event with the "buildathon" design. Sized in cqw of the A4 width, like the Studio1 design.
@@ -266,7 +266,7 @@ export function BuildathonCertificate({ cert, qrSvg }: { cert: CertificateRecord
 
         <div className="bx-recipient">
           <p className="bx-body">This certificate is proudly presented to</p>
-          <p className="bx-name">{cert.name}</p>
+          <p className="bx-name" style={{ fontSize: `${nameSize(cert.name, 6, 53.4).toFixed(2)}cqw` }}>{cert.name}</p>
         </div>
 
         <div className="bx-bottom">

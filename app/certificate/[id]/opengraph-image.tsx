@@ -9,7 +9,8 @@ export const contentType = "image/png";
 
 // The preview shown when a certificate link is shared on LinkedIn, X, WhatsApp or Slack.
 export default async function CertificateCard({ params }: { params: Promise<{ id: string }> }) {
-  const cert = await getCertificate((await params).id).catch(() => null);
+  const found = await getCertificate((await params).id).catch(() => null);
+  const cert = found?.event.published ? found : null; // nothing about a draft event's certificates is public
   const valid = cert && !cert.revokedAt;
 
   return new ImageResponse(

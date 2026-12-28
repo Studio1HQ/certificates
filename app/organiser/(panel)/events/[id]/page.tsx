@@ -12,11 +12,11 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ q?: stri
 
 const PER_PAGE = 100;
 const FILTERS: { key: AttendeeFilter; label: string }[] = [
-  { key: "all", label: "All" },
+  { key: "all", label: "Everyone" },
   { key: "attended", label: "Attended" },
   { key: "absent", label: "Not attended" },
-  { key: "due", label: "Ready" },
-  { key: "issued", label: "Issued" },
+  { key: "due", label: "Ready to generate" },
+  { key: "issued", label: "Has a certificate" },
 ];
 const num = (v: number) => v.toLocaleString("en-IN");
 
@@ -43,8 +43,8 @@ export default async function EventPage({ params, searchParams }: Props) {
     return s ? `?${s}` : "?";
   };
   const { notEligible } = event;
-  // People who didn't qualify only show in these two views, so that's where they can be cleared out.
-  const canClear = notEligible > 0 && (filter === "all" || filter === "absent");
+  // Clearing people out can't be undone, so it's only offered while looking at those people.
+  const canClear = notEligible > 0 && filter === "absent";
 
   return (
     <>

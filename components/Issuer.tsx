@@ -1,20 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { certificateFor, formatDate, type Role } from "@/lib/types";
 
-type Found = { id: string; event: string; date: string; role: Role; award: string | null };
 type Problem = { code: "invalid" | "not_found" | "unavailable"; email: string; message: string };
 
 export function Issuer() {
   const router = useRouter();
+  const field = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [found, setFound] = useState<Found[]>([]);
 
   // Wake the database as soon as the page opens, so the lookup is quick.
   useEffect(() => {
@@ -24,10 +21,9 @@ export function Issuer() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     const value = email.trim();
-    if (!value) return;
+    if (!value) return field.current?.focus(); // nothing typed yet: point to where it goes
     setBusy(true);
     setProblem(null);
-    setFound([]);
     try {
       const response = await fetch("/api/certificate", {
         method: "POST",
@@ -35,17 +31,15 @@ export function Issuer() {
         body: JSON.stringify({ email: value }),
       });
       const data = (await response.json().catch(() => null)) as
-        | { ok: true; certificates: Found[] }
+        | { ok: true; certificates: { id: string }[] }
         | { ok: false; code: Problem["code"]; error: string }
         | null;
 
       if (data?.ok && data.certificates.length) {
-        if (data.certificates.length === 1) {
-          setOpening(true);
-          router.push(`/certificate/${encodeURIComponent(data.certificates[0].id)}`);
-          return;
-        }
-        setFound(data.certificates);
+        // Straight to the best one from the latest event. Any others are in the drop-down on its page.
+        setOpening(true);
+        router.push(`/certificate/${encodeURIComponent(data.certificates[0].id)}`);
+        return;
       } else if (data && !data.ok) {
         setProblem({ code: data.code, email: value, message: data.error });
       } else {
@@ -57,46 +51,37 @@ export function Issuer() {
     setBusy(false);
   }
 
-  // While the certificate loads, show its page layout straight away.
-  if (opening || (busy && !problem && !found.length)) {
-    return (
-      <div className="lookup-opening" aria-busy="true" aria-label="Opening your certificate">
-        <div className="sk-hero">
-          <span className="sk sk-title" />
-          <span className="sk sk-line" />
-        </div>
-        <div className="sk sk-cert" />
-        <div className="sk-actions">
-          <span className="sk sk-btn" />
-          <span className="sk sk-btn" />
-        </div>
-      </div>
-    );
-  }
+  const searching = busy || opening;
 
   return (
-    <>
-      <form className="lookup" onSubmit={onSubmit} noValidate>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          aria-label="Email"
-          aria-invalid={problem?.code === "invalid" || undefined}
-          aria-describedby={problem ? "lookup-status" : undefined}
-          placeholder="Paste your email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (problem) setProblem(null);
-          }}
-          required
-        />
-        <button type="submit" className="btn-primary" disabled={busy || !email.trim()}>
-          {busy ? "Finding your certificate…" : "Generate certificate"}
-        </button>
+    <div className="find-lookup">
+      <form onSubmit={onSubmit} noValidate aria-busy={searching}>
+        <label htmlFor="email">Enter the email you registered with for the event.</label>
+        <div className="find-field">
+          <input
+            ref={field}
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={problem?.code === "invalid" || undefined}
+            aria-describedby={problem ? "lookup-status" : undefined}
+            placeholder="you@example.com"
+            value={email}
+            readOnly={searching}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (problem) setProblem(null);
+            }}
+            required
+          />
+          <button type="submit" className="btn-primary" disabled={searching}>
+            {opening ? "Opening…" : busy ? "Searching…" : "Find certificate"}
+          </button>
+        </div>
       </form>
 
       {problem ? (
@@ -107,8 +92,11 @@ export function Issuer() {
               We couldn&apos;t find a certificate for <span className="lookup-email">{problem.email}</span>.
             </p>
             <ul>
-              <li>Use the email you registered with on Luma.</li>
-              <li>Certificates appear once the organisers publish them after the event.</li>
+              <li>Try the email you used to register for the event.</li>
+              <li>If the event just ended, its certificates may not be out yet.</li>
+              <li>
+                Still missing? Write to <a href="mailto:community@studio1hq.com">community@studio1hq.com</a>.
+              </li>
             </ul>
           </div>
         ) : (
@@ -117,29 +105,6 @@ export function Issuer() {
           </p>
         )
       ) : null}
-
-      {found.length ? (
-        <div className="found">
-          <p>You have {found.length} certificates</p>
-          <ul>
-            {found.map((c) => (
-              <li key={c.id}>
-                <Link href={`/certificate/${c.id}`}>
-                  <span>
-                    <strong>{c.event}</strong>
-                    <small>
-                      {certificateFor(c.role, c.award)} · {formatDate(c.date)}
-                    </small>
-                  </span>
-                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="M8 5l5 5-5 5" />
-                  </svg>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </>
+    </div>
   );
 }

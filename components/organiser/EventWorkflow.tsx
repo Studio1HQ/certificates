@@ -27,17 +27,17 @@ type Props = {
 const n = (v: number) => v.toLocaleString("en-IN");
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
 
-// Lucide icons (https://lucide.dev, ISC licence).
+// Phosphor icons (https://phosphoricons.com, MIT licence), unchanged.
 const ICONS = {
-  upload: "M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4",
-  check: "m9 11 3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
-  award: "M12 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM15.5 12.9 17 22l-5-3-5 3 1.5-9.1",
-  mail: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM22 7l-9 5.7a2 2 0 0 1-2 0L2 7",
+  people: "M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3c14.94-17.78,33.52-30.41,54.17-37.17a68,68,0,1,1,71.9,0C164.6,164.44,183.18,177.07,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z",
+  checkins: "M232,104a8,8,0,0,0,8-8V64a16,16,0,0,0-16-16H32A16,16,0,0,0,16,64V96a8,8,0,0,0,8,8,24,24,0,0,1,0,48,8,8,0,0,0-8,8v32a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V160a8,8,0,0,0-8-8,24,24,0,0,1,0-48ZM32,167.2a40,40,0,0,0,0-78.4V64H88V192H32Zm192,0V192H104V64H224V88.8a40,40,0,0,0,0,78.4Z",
+  certificate: "M128,136a8,8,0,0,1-8,8H72a8,8,0,0,1,0-16h48A8,8,0,0,1,128,136Zm-8-40H72a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Zm112,65.47V224A8,8,0,0,1,220,231l-24-13.74L172,231A8,8,0,0,1,160,224V200H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216a16,16,0,0,1,16,16V86.53a51.88,51.88,0,0,1,0,74.94ZM160,184V161.47A52,52,0,0,1,216,76V56H40V184Zm56-12a51.88,51.88,0,0,1-40,0v38.22l16-9.16a8,8,0,0,1,7.94,0l16,9.16Zm16-48a36,36,0,1,0-36,36A36,36,0,0,0,232,124Z",
+  email: "M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z",
 };
 
 function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="o-solid" viewBox="0 0 256 256" aria-hidden="true">
       <path d={ICONS[name]} />
     </svg>
   );
@@ -84,15 +84,18 @@ function Foot({ onClose, close = "Close", children }: { onClose: () => void; clo
   );
 }
 
+// A tile: what it counts and its action on top, then the number.
 function Stat({ label, value, note, children }: { label: string; value: number; note: string; children: React.ReactNode }) {
   return (
     <div className="o-sum-item">
-      <div>
+      <div className="o-sum-top">
         <h2>{label}</h2>
+        {children}
+      </div>
+      <div className="o-sum-value">
         <strong>{n(value)}</strong>
         <p>{note}</p>
       </div>
-      {children}
     </div>
   );
 }
@@ -133,28 +136,28 @@ export function EventWorkflow(p: Props) {
       <section className="o-sum" aria-label="Event progress">
         <Stat label="Registered" value={p.registered} note={nobody ? "No one yet" : "On the guest list"}>
           <button type="button" className="o-btn" onClick={() => show("import")}>
-            <Icon name="upload" />
-            Import attendees
+            <Icon name="people" />
+            Import people
           </button>
         </Stat>
 
         <Stat label="Attended" value={p.attended} note={nobody ? "Counted from check-ins" : `${rate}% of registered`}>
           <button type="button" className="o-btn" onClick={() => show("checkins")}>
-            <Icon name="check" />
+            <Icon name="checkins" />
             Import check-ins
           </button>
         </Stat>
 
-        <Stat label="Certificates" value={p.issued} note={p.due ? `${n(p.due)} ready to generate` : p.issued ? "Everyone who qualifies has one" : "None yet"}>
+        <Stat label="Certificates" value={p.issued} note={p.due ? `${n(p.due)} ready to generate` : p.issued ? "All generated" : "None yet"}>
           {p.issued && !p.due ? (
             <Link href="?filter=issued" scroll={false} className="o-btn">
-              <Icon name="award" />
-              View certificates
+              <Icon name="certificate" />
+              View all
             </Link>
           ) : (
             <button type="button" className={`o-btn${p.due ? " o-btn-primary" : ""}`} onClick={() => show("generate")}>
-              <Icon name="award" />
-              {p.due ? `Generate ${n(p.due)}` : "Generate certificates"}
+              <Icon name="certificate" />
+              {p.due ? `Generate ${n(p.due)}` : "Generate"}
             </button>
           )}
         </Stat>
@@ -165,8 +168,8 @@ export function EventWorkflow(p: Props) {
           note={!p.mailReady ? "Email isn't set up yet" : p.unsent ? `${n(p.unsent)} not sent yet` : p.emailed ? "Everyone has their link" : "Nothing to send yet"}
         >
           <button type="button" className="o-btn" onClick={() => show("email")}>
-            <Icon name="mail" />
-            {p.mailReady && p.unsent ? `Email ${n(p.unsent)}` : "Email certificates"}
+            <Icon name="email" />
+            {p.mailReady && p.unsent ? `Email ${n(p.unsent)}` : "Send emails"}
           </button>
         </Stat>
       </section>
@@ -303,7 +306,11 @@ export function EventWorkflow(p: Props) {
           </>
         ) : (
           <>
-            <p className="o-modal-text">Certificates that were already emailed are left out, so nobody gets the same one twice.</p>
+            <p className="o-modal-text">
+              {p.live
+                ? "Certificates that were already emailed are left out, so nobody gets the same one twice."
+                : "The event is still a draft, so the links wouldn't open yet. Click Go live first, then send the emails."}
+            </p>
             <ActionForm action={p.testAction} className="o-form o-form-inline">
               <input className="o-input" name="to" type="email" placeholder="Send yourself a test first" aria-label="Email for the test" required />
               <Submit pending="Sending…" className="o-btn">
@@ -311,7 +318,7 @@ export function EventWorkflow(p: Props) {
               </Submit>
             </ActionForm>
             <Foot onClose={close} close="Cancel">
-              <ActionButton action={p.emailAction} className="o-btn o-btn-primary" pending="Sending…" disabled={!p.unsent} onDone={setDone}>
+              <ActionButton action={p.emailAction} className="o-btn o-btn-primary" pending="Sending…" disabled={!p.unsent || !p.live} onDone={setDone}>
                 Send {plural(p.unsent, "email", "emails")}
               </ActionButton>
             </Foot>

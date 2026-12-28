@@ -1,4 +1,4 @@
-import { credentialLine, credentialSubtitle, formatIssued, type CertificateRecord } from "@/lib/types";
+import { credentialLine, credentialSubtitle, formatIssued, nameSize, type CertificateRecord } from "@/lib/types";
 import { LOGO_INNER, LOGO_OUTER } from "@/components/brand-paths";
 import { CertStrip } from "@/components/CertStrip";
 import { BuildathonCertificate } from "@/components/BuildathonCertificate";
@@ -20,18 +20,6 @@ export function VerifiedTick({ className, id = "vt" }: { className?: string; id?
       <path d={BADGE} fill={`url(#${id}-g)`} />
       <path d={CHECK} fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  );
-}
-
-export function CertifiedTab() {
-  return (
-    <span className="certified-tab">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={BADGE} fill="#ffffff" />
-        <path d={CHECK} fill="none" stroke="#ea580c" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      Studio1 Certified
-    </span>
   );
 }
 
@@ -63,7 +51,7 @@ export function Certificate({ cert, qrSvg, verifyUrl = "" }: { cert: Certificate
 
         <div className="cert-details">
           <p className="cert-body">This certificate is proudly presented to</p>
-          <p className="cert-name">{cert.name}</p>
+          <p className="cert-name" style={{ fontSize: `${nameSize(cert.name, 5.2, 56).toFixed(2)}cqw` }}>{cert.name}</p>
 
           <p className="cert-body cert-gap">{credentialLine(cert.role, cert.award)}</p>
           <p className="cert-event">{event.name}</p>
