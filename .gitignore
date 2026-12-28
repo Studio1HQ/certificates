@@ -24,3 +24,6 @@ node_modules
 Thumbs.db
 /.next-devtest/
 /.next-3001/
+
+# Import files contain attendees' email addresses
+/data/*.csv

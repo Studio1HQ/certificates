@@ -117,7 +117,7 @@ export async function issueCertificates(eventId: number, participantId?: number)
   return rows.length;
 }
 
-export type FoundCertificate = { id: string; event: string; date: string; role: Role };
+export type FoundCertificate = { id: string; event: string; date: string; role: Role; award: string | null };
 
 // Every valid certificate for an email across published events, issuing any that are due.
 export async function findCertificatesByEmail(email: string): Promise<FoundCertificate[]> {
@@ -126,13 +126,14 @@ export async function findCertificatesByEmail(email: string): Promise<FoundCerti
   // One round trip in the usual case: the person's certificates, plus anything still due.
   const read = () =>
     db().query(
-      `select c.id, c.revoked_at, p.id as participant_id, p.event_id, p.role, e.name as event,
+      `select c.id, c.revoked_at, p.id as participant_id, p.event_id, p.role, p.award, e.name as event,
               to_char(e.starts_on, 'YYYY-MM-DD') as date, e.starts_on
          from participants p
          join events e on e.id = p.event_id
          left join certificates c on c.participant_id = p.id
         where p.email = $1 and e.published and (c.id is not null or ${ELIGIBLE})
-        order by e.starts_on desc nulls first`,
+        -- Newest event first, and the best result first within an event.
+        order by e.starts_on desc nulls first, e.id, array_position(array['winner','runner_up','track_winner','finalist'], p.role::text) nulls last, c.id`,
       [key],
     );
   let rows = await read();
@@ -143,32 +144,46 @@ export async function findCertificatesByEmail(email: string): Promise<FoundCerti
   }
   return rows
     .filter((r) => r.id && !r.revoked_at)
-    .map((r) => ({ id: r.id, event: r.event, date: r.date ?? "", role: r.role }));
+    .map((r) => ({ id: r.id, event: r.event, date: r.date ?? "", role: r.role, award: r.award }));
 }
 
 /* ---------- Admin reads ---------- */
 
-export type EventSummary = EventRecord & { participants: number; eligible: number; issued: number; checkedIn: number };
+export type EventSummary = EventRecord & {
+  participants: number; // people; one person can hold several roles, each with its own certificate
+  checkedIn: number; // people who attended
+  issued: number; // valid certificates
+  due: number; // certificates that can be generated now
+  notEligible: number; // attendees who don't qualify and have no certificate
+  emailed: number; // valid certificates that were emailed
+  unsent: number; // valid certificates still to email
+};
 
 export const listEvents = cache(async function listEvents(): Promise<EventSummary[]> {
   const rows = await db().query(
     `select ${EVENT_COLUMNS},
             count(distinct p.email)::int as participants,
             count(distinct p.email) filter (where p.checked_in)::int as checked_in,
-            count(p.id) filter (where ${ELIGIBLE})::int as eligible,
-            count(c.id)::int as issued
+            count(c.id) filter (where c.revoked_at is null)::int as issued,
+            count(p.id) filter (where c.id is null and ${ELIGIBLE})::int as due,
+            count(p.id) filter (where c.id is null and not ${ELIGIBLE})::int as not_eligible,
+            count(c.id) filter (where c.revoked_at is null and c.email_status = 'sent')::int as emailed,
+            count(c.id) filter (where c.revoked_at is null and (c.emailed_at is null or c.email_status = 'failed'))::int as unsent
        from events e
        left join participants p on p.event_id = e.id
-       left join certificates c on c.participant_id = p.id and c.revoked_at is null
+       left join certificates c on c.participant_id = p.id
       group by e.id
       order by e.starts_on desc nulls first, e.id desc`,
   );
   return rows.map((r) => ({
     ...toEvent(r),
     participants: r.participants,
-    eligible: r.eligible,
-    issued: r.issued,
     checkedIn: r.checked_in,
+    issued: r.issued,
+    due: r.due,
+    notEligible: r.not_eligible,
+    emailed: r.emailed,
+    unsent: r.unsent,
   }));
 });
 
@@ -281,30 +296,6 @@ export async function getEvent(id: number): Promise<EventRecord | null> {
   if (!Number.isInteger(id) || id <= 0) return null;
   const rows = await db().query(`select ${EVENT_COLUMNS} from events e where e.id = $1`, [id]);
   return rows[0] ? toEvent(rows[0]) : null;
-}
-
-export type Activity = { views: number; downloads: number; shares: number; opens: number; emailed: number };
-
-// Totals for one event, one certificate, or everything.
-export async function getActivity(scope: { eventId?: number; certificateId?: string } = {}): Promise<Activity> {
-  const rows = await db().query(
-    `select
-       (select count(*)::int from certificate_activity a join certificates c on c.id = a.certificate_id
-          join participants p on p.id = c.participant_id
-         where a.action = 'view' and ($1::int is null or p.event_id = $1) and ($2::text is null or c.id = $2)) as views,
-       (select count(*)::int from certificate_activity a join certificates c on c.id = a.certificate_id
-          join participants p on p.id = c.participant_id
-         where a.action in ('download_pdf', 'download_png', 'copy_image') and ($1::int is null or p.event_id = $1) and ($2::text is null or c.id = $2)) as downloads,
-       (select count(*)::int from certificate_activity a join certificates c on c.id = a.certificate_id
-          join participants p on p.id = c.participant_id
-         where a.action like 'share_%' and ($1::int is null or p.event_id = $1) and ($2::text is null or c.id = $2)) as shares,
-       (select count(*)::int from certificates c join participants p on p.id = c.participant_id
-         where c.email_opened_at is not null and ($1::int is null or p.event_id = $1) and ($2::text is null or c.id = $2)) as opens,
-       (select count(*)::int from certificates c join participants p on p.id = c.participant_id
-         where c.email_status = 'sent' and ($1::int is null or p.event_id = $1) and ($2::text is null or c.id = $2)) as emailed`,
-    [scope.eventId ?? null, scope.certificateId ?? null],
-  );
-  return rows[0] as Activity;
 }
 
 export const TRACKED = ["view", "download_pdf", "download_png", "copy_image", "share_linkedin", "share_x", "share_whatsapp", "share_facebook", "share_native"] as const;

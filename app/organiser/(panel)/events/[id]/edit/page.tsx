@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { EventHeader } from "@/components/organiser/EventHeader";
 import { notFound } from "next/navigation";
 import { deleteEvent } from "@/app/organiser/actions";
 import { EventForm } from "@/components/organiser/EventForm";
-import { eventTitle } from "@/lib/types";
 import { ActionButton } from "@/components/organiser/forms";
 import { getEventSummary, listParticipants } from "@/lib/data";
 
@@ -18,21 +16,24 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <EventHeader event={event} tail="Edit & preview" />
+      <EventHeader event={event} />
       <EventForm event={event} people={people} />
 
-      <section className="o-card o-danger">
-        <header className="o-card-head">
+      <section className="o-card o-card-row">
+        <header>
           <h2>Delete event</h2>
           <p>
             {event.issued
-              ? "This event has certificates, so it can't be deleted. Take it offline by unticking Live instead."
+              ? "This event has certificates, so it can't be deleted. Take it offline instead."
               : "Removes the event and its attendee list. This can't be undone."}
           </p>
         </header>
         <ActionButton
           action={deleteEvent.bind(null, event.id)}
-          confirm={`Delete ${event.name} and its attendee list?`}
+          confirmTitle={`Delete ${event.name}?`}
+          confirm="The event and its attendee list will be deleted. This can't be undone."
+          confirmLabel="Delete event"
+          danger
           className="o-btn o-btn-danger"
           pending="Deleting…"
           disabled={event.issued > 0}

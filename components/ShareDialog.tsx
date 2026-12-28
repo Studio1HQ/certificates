@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { trackAction } from "@/lib/track-client";
+import { isVenue } from "@/lib/types";
 
 export type ShareInfo = {
   event: string;
@@ -37,6 +38,8 @@ const joinNames = (names: string[]) =>
 function headline(info: ShareInfo) {
   const at = info.venue ? ` at ${info.venue}` : "";
   if (info.role === "winner") return `Won ${info.award?.trim() || "first place"} at ${info.event}${at}.`;
+  if (info.role === "track_winner") return `Won the ${info.award?.trim() ? info.award.trim().replace(/\s+track$/i, "") + " track" : "track prize"} at ${info.event}${at}.`;
+  if (info.role === "finalist") return `Finished in the Top 30 at ${info.event}${at}.`;
   if (info.role === "runner_up") return `Finished ${info.award?.trim() || "runner-up"} at ${info.event}${at}.`;
   const verbs: Record<string, string> = {
     mentor: "Mentored at",
@@ -52,8 +55,9 @@ function headline(info: ShareInfo) {
 export function buildCaption(url: string, info: ShareInfo) {
   const lines: string[] = [];
   let first = headline(info);
-  if (info.partner) first = first.replace(/\.$/, `, organised with the ${info.partner}.`);
-  if (info.sessions.length) first += ` Sessions: ${joinNames(info.sessions)}.`;
+  if (info.partner && !isVenue(info, info.partner)) first = first.replace(/\.$/, `, organised with the ${info.partner}.`);
+  // For a hackathon these are its themes, which would only pad out a personal post.
+  if (info.sessions.length && info.kind !== "hackathon") first += ` Sessions: ${joinNames(info.sessions)}.`;
   lines.push(first);
   if (info.hosts.length) lines.push(`Thanks to ${joinNames(info.hosts)} from Studio1 for hosting.`);
   lines.push(`Certificate: ${url}`);

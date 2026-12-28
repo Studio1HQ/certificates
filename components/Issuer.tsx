@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { credentialName, formatDate, type Role } from "@/lib/types";
+import { certificateFor, formatDate, type Role } from "@/lib/types";
 
-type Found = { id: string; event: string; date: string; role: Role };
+type Found = { id: string; event: string; date: string; role: Role; award: string | null };
 type Problem = { code: "invalid" | "not_found" | "unavailable"; email: string; message: string };
 
 export function Issuer() {
@@ -128,7 +128,7 @@ export function Issuer() {
                   <span>
                     <strong>{c.event}</strong>
                     <small>
-                      {credentialName(c.role)} · {formatDate(c.date)}
+                      {certificateFor(c.role, c.award)} · {formatDate(c.date)}
                     </small>
                   </span>
                   <svg viewBox="0 0 20 20" aria-hidden="true">

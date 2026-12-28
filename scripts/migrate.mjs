@@ -2,7 +2,29 @@
 // Uses the direct (non-pooled) connection, as Neon recommends for schema changes.
 import fs from "node:fs";
 import path from "node:path";
-import { neon } from "@neondatabase/serverless";
+import dns from "node:dns";
+import { neon, neonConfig } from "@neondatabase/serverless";
+import { Agent, fetch as undiciFetch } from "undici";
+
+// Some networks' DNS return only IPv6 addresses for Neon, which they then can't reach.
+// If the normal lookup fails or gives no IPv4 address, ask Cloudflare's DNS over HTTPS instead.
+async function ipv4ViaDoh(hostname) {
+  const res = await fetch(`https://1.1.1.1/dns-query?name=${encodeURIComponent(hostname)}&type=A`, { headers: { accept: "application/dns-json" } });
+  const ip = (await res.json()).Answer?.find((a) => a.type === 1)?.data;
+  if (!ip) throw new Error(`No IPv4 address found for ${hostname}`);
+  return ip;
+}
+const lookup = (hostname, options, callback) => {
+  dns.lookup(hostname, { family: 4 }, (err, address) => {
+    if (!err && address) return callback(null, options?.all ? [{ address, family: 4 }] : address, 4);
+    ipv4ViaDoh(hostname).then(
+      (ip) => callback(null, options?.all ? [{ address: ip, family: 4 }] : ip, 4),
+      (e) => callback(e),
+    );
+  });
+};
+const dispatcher = new Agent({ connect: { lookup } });
+neonConfig.fetchFunction = (input, init) => undiciFetch(input, { ...init, dispatcher });
 
 process.loadEnvFile?.(".env.local");
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL?.replace("-pooler.", ".");

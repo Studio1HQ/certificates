@@ -25,16 +25,8 @@ function when(startsOn: string, today: string) {
   return `${-d} days ago`;
 }
 
-function status(e: EventSummary, today: string): { label: string; tone: string } {
-  const past = Boolean(e.startsOn) && e.startsOn < today;
-  if (e.published) return past ? { label: "Completed", tone: "o-pill-grey" } : { label: "Live", tone: "o-pill-green" };
-  return past ? { label: "Draft", tone: "o-pill-grey" } : { label: "Planning", tone: "o-pill-amber" };
-}
-
 function EventRow({ e, today }: { e: EventSummary; today: string }) {
   const [, m, d] = e.startsOn ? e.startsOn.split("-") : ["", "", ""];
-  const s = status(e, today);
-  const due = Math.max(0, e.eligible - e.issued);
   return (
     <li>
       <Link href={`/organiser/events/${e.id}`} className="o-erow">
@@ -59,12 +51,9 @@ function EventRow({ e, today }: { e: EventSummary; today: string }) {
           {e.participants
             ? `${e.participants.toLocaleString("en-IN")} ${e.participants === 1 ? "attendee" : "attendees"} · ${e.issued.toLocaleString("en-IN")} issued`
             : "No attendees yet"}
-          {due ? <em>{due} due</em> : null}
+          {e.due ? <em>{e.due.toLocaleString("en-IN")} ready to generate</em> : null}
         </span>
-        <span className={`o-pill ${s.tone}`}>{s.label}</span>
-        <svg className="o-erow-go" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M8 5l5 5-5 5" />
-        </svg>
+        <span className={`o-pill${e.published ? " is-live" : ""}`}>{e.published ? "Live" : "Draft"}</span>
       </Link>
     </li>
   );
@@ -81,7 +70,7 @@ export default async function OrganiserHome() {
   const stats = [
     { label: "Events", value: events.length },
     { label: "Attendees", value: events.reduce((n, e) => n + e.participants, 0) },
-    { label: "Certificates issued", value: events.reduce((n, e) => n + e.issued, 0) },
+    { label: "Certificates", value: events.reduce((n, e) => n + e.issued, 0) },
   ];
 
   return (
@@ -91,25 +80,27 @@ export default async function OrganiserHome() {
           <h1>Overview</h1>
           <p>All Studio1 events and their certificates.</p>
         </div>
-        <Link href="/organiser/events/new" className="o-btn o-btn-primary o-btn-icon">
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M10 4.5v11M4.5 10h11" />
+        <Link href="/organiser/events/new" className="o-btn o-btn-primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14M12 5v14" />
           </svg>
           New event
         </Link>
       </div>
 
-      <section className="o-stats o-stats-3">
+      <section className="o-sum o-sum-3">
         {stats.map((s) => (
-          <div key={s.label} className="o-stat">
-            <span>{s.label}</span>
-            <strong>{s.value.toLocaleString("en-IN")}</strong>
+          <div key={s.label} className="o-sum-item">
+            <div>
+              <h2>{s.label}</h2>
+              <strong>{s.value.toLocaleString("en-IN")}</strong>
+            </div>
           </div>
         ))}
       </section>
 
       <section className="o-elist">
-        <h2 className="o-elist-title">
+        <h2>
           Upcoming <span>{upcoming.length}</span>
         </h2>
         {upcoming.length ? (
@@ -119,13 +110,16 @@ export default async function OrganiserHome() {
             ))}
           </ul>
         ) : (
-          <p className="o-elist-empty">Nothing scheduled. Create an event to get started.</p>
+          <div className="o-empty">
+            <h3>Nothing scheduled</h3>
+            <p>Create an event to get started.</p>
+          </div>
         )}
       </section>
 
       {past.length ? (
         <section className="o-elist">
-          <h2 className="o-elist-title">
+          <h2>
             Past <span>{past.length}</span>
           </h2>
           <ul>
