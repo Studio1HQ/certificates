@@ -27,6 +27,22 @@ type Props = {
 const n = (v: number) => v.toLocaleString("en-IN");
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
 
+// Phosphor icons (https://phosphoricons.com, MIT licence), unchanged.
+const ICONS = {
+  people: "M256,136a8,8,0,0,1-8,8H232v16a8,8,0,0,1-16,0V144H200a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16A8,8,0,0,1,256,136Zm-57.87,58.85a8,8,0,0,1-12.26,10.3C165.75,181.19,138.09,168,108,168s-57.75,13.19-77.87,37.15a8,8,0,0,1-12.25-10.3c14.94-17.78,33.52-30.41,54.17-37.17a68,68,0,1,1,71.9,0C164.6,164.44,183.18,177.07,198.13,194.85ZM108,152a52,52,0,1,0-52-52A52.06,52.06,0,0,0,108,152Z",
+  checkins: "M232,104a8,8,0,0,0,8-8V64a16,16,0,0,0-16-16H32A16,16,0,0,0,16,64V96a8,8,0,0,0,8,8,24,24,0,0,1,0,48,8,8,0,0,0-8,8v32a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V160a8,8,0,0,0-8-8,24,24,0,0,1,0-48ZM32,167.2a40,40,0,0,0,0-78.4V64H88V192H32Zm192,0V192H104V64H224V88.8a40,40,0,0,0,0,78.4Z",
+  certificate: "M128,136a8,8,0,0,1-8,8H72a8,8,0,0,1,0-16h48A8,8,0,0,1,128,136Zm-8-40H72a8,8,0,0,0,0,16h48a8,8,0,0,0,0-16Zm112,65.47V224A8,8,0,0,1,220,231l-24-13.74L172,231A8,8,0,0,1,160,224V200H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216a16,16,0,0,1,16,16V86.53a51.88,51.88,0,0,1,0,74.94ZM160,184V161.47A52,52,0,0,1,216,76V56H40V184Zm56-12a51.88,51.88,0,0,1-40,0v38.22l16-9.16a8,8,0,0,1,7.94,0l16,9.16Zm16-48a36,36,0,1,0-36,36A36,36,0,0,0,232,124Z",
+  email: "M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z",
+};
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className="o-solid" viewBox="0 0 256 256" aria-hidden="true">
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
 // Its contents only exist while it's open, so every visit starts clean: no old messages, no leftover typing.
 function Modal({ open, onClose, title, subtitle, children }: { open: boolean; onClose: () => void; title: string; subtitle?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -120,12 +136,14 @@ export function EventWorkflow(p: Props) {
       <section className="o-sum" aria-label="Event progress">
         <Stat label="Registered" value={p.registered} note={nobody ? "No one yet" : "On the guest list"}>
           <button type="button" className="o-btn" onClick={() => show("import")}>
+            <Icon name="people" />
             Import people
           </button>
         </Stat>
 
         <Stat label="Attended" value={p.attended} note={nobody ? "Counted from check-ins" : `${rate}% of registered`}>
           <button type="button" className="o-btn" onClick={() => show("checkins")}>
+            <Icon name="checkins" />
             Import check-ins
           </button>
         </Stat>
@@ -133,10 +151,12 @@ export function EventWorkflow(p: Props) {
         <Stat label="Certificates" value={p.issued} note={p.due ? `${n(p.due)} ready to generate` : p.issued ? "All generated" : "None yet"}>
           {p.issued && !p.due ? (
             <Link href="?filter=issued" scroll={false} className="o-btn">
+              <Icon name="certificate" />
               View all
             </Link>
           ) : (
             <button type="button" className={`o-btn${p.due ? " o-btn-primary" : ""}`} onClick={() => show("generate")}>
+              <Icon name="certificate" />
               {p.due ? `Generate ${n(p.due)}` : "Generate"}
             </button>
           )}
@@ -148,6 +168,7 @@ export function EventWorkflow(p: Props) {
           note={!p.mailReady ? "Email isn't set up yet" : p.unsent ? `${n(p.unsent)} not sent yet` : p.emailed ? "Everyone has their link" : "Nothing to send yet"}
         >
           <button type="button" className="o-btn" onClick={() => show("email")}>
+            <Icon name="email" />
             {p.mailReady && p.unsent ? `Email ${n(p.unsent)}` : "Send emails"}
           </button>
         </Stat>

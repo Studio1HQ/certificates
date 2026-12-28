@@ -73,6 +73,7 @@ html[data-o-theme="dark"]:has(.o-app) body { background: #1c1c1c; }
 :where(.o-app) strong:not(:where(.cert *)) { font-weight: 500; }
 :where(.o-app) small:not(:where(.cert *)) { font-size: var(--xs); }
 :where(.o-app) svg:not(:where(.cert *)) { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.o-solid { fill: currentColor; stroke: none; }
 .o-app :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .o-hint { color: var(--faint); font-size: var(--xs); line-height: 18px; }
 .o-hint.is-bad { color: var(--bad); }
@@ -199,7 +200,7 @@ html[data-o-theme="dark"] .o-sum-item { border-color: transparent; }
 .o-sum-value { display: flex; align-items: baseline; gap: 8px; }
 .o-sum-item strong { font-size: var(--xl); font-weight: 600; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .o-sum-item p { min-width: 0; overflow: hidden; color: var(--faint); font-size: var(--xs); line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.o-sum-item .o-btn { height: 28px; padding: 0 12px; border-color: transparent; box-shadow: none; font-size: var(--xs); }
+.o-sum-item .o-btn { height: 28px; padding: 0 12px 0 10px; border-color: transparent; box-shadow: none; font-size: var(--xs); }
 .o-sum-item .o-btn:not(.o-btn-primary) { background: var(--tile); }
 .o-sum-item .o-btn:not(.o-btn-primary):hover { background: var(--line); }
 html[data-o-theme="dark"] .o-sum-item .o-btn:not(.o-btn-primary):hover { background: #363636; }
@@ -424,7 +425,7 @@ textarea.o-input { height: auto; padding: 8px 12px; line-height: 20px; resize: v
 
 /* ---------- Smaller screens ---------- */
 
-@media (max-width: 1260px) {
+@media (max-width: 1350px) {
   .o-sum { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 1180px) {
